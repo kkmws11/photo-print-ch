@@ -1,0 +1,6 @@
+import type { ButtonHTMLAttributes, PropsWithChildren, ReactNode } from 'react';
+export function Button({variant='primary',className='',children,...props}:ButtonHTMLAttributes<HTMLButtonElement>&{variant?:'primary'|'secondary'|'ghost'|'danger';children:ReactNode}){return <button className={`btn btn-${variant} ${className}`} {...props}>{children}</button>;}
+export function StepHeader({step,title,subtitle,onBack}:{step:string;title:string;subtitle:string;onBack?:()=>void}){return <header className="step-header"><button className="back-touch" onClick={onBack} aria-label="ย้อนกลับ">←</button><div><span className="eyebrow">{step}</span><h1>{title}</h1><p>{subtitle}</p></div></header>;}
+export function Loader({label='กำลังเตรียม…'}:{label?:string}){return <div className="loader" role="status"><span/><span/><span/><p>{label}</p></div>;}
+export function EmptyError({children,onRetry}:PropsWithChildren<{onRetry?:()=>void}>){return <div className="error-panel" role="alert"><strong>มีบางอย่างต้องตรวจสอบ</strong><p>{children}</p>{onRetry&&<Button onClick={onRetry}>ลองอีกครั้ง</Button>}</div>;}
+export function Pill({children,tone='neutral'}:PropsWithChildren<{tone?:'neutral'|'good'|'warn'|'bad'}>){return <span className={`pill pill-${tone}`}>{children}</span>;}

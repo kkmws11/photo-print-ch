@@ -1,0 +1,12 @@
+@import './fonts.css';
+@import './styles-unified.css';
+@import './styles-booth.css';
+@import './styles-share-guest.css';
+@import './styles-share-v2.css';
+@import './styles-admin-login.css';
+@import './styles-settings.css';
+@import './styles-staff-print.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

@@ -1,0 +1,32 @@
+{
+  "name": "photo-booth",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @photo-booth/shared",
+    "dev": "npm run build:shared && concurrently -k -n SERVER,WEB -c cyan,magenta \"npm run dev -w @photo-booth/server\" \"npm run dev -w @photo-booth/web\"",
+    "build": "npm run build:shared && npm run build -w @photo-booth/server && npm run build -w @photo-booth/web",
+    "start": "npm run start -w @photo-booth/server",
+    "test": "npm run test -w @photo-booth/server && npm run test -w @photo-booth/web",
+    "storage:migrate": "npm run storage:migrate -w @photo-booth/server --",
+    "typecheck": "npm run build:shared && npm run typecheck -w @photo-booth/server && npm run typecheck -w @photo-booth/web"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=9.0.0"
+  },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": true
+  }
+}

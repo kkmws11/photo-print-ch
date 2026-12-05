@@ -1,0 +1,291 @@
+/* ==========================================================================
+   Admin login / unified secure entry — Minimalist · Cinematic · Dark Editorial
+   Harmonised with Photo Booth Welcome Screen (DESIGN.md)
+   ========================================================================== */
+
+html:has(.admin-login),
+body:has(.admin-login),
+#root:has(.admin-login) {
+  height: auto;
+  max-height: none;
+  overflow: auto;
+  background: #0e0e10;
+}
+
+.admin-login {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  overflow: hidden;
+  color: #f7f7f7;
+  background:
+    radial-gradient(48% 54% at 16% 18%, rgba(255, 221, 160, 0.055) 0%, rgba(255, 170, 120, 0) 68%),
+    radial-gradient(40% 42% at 85% 82%, rgba(147, 166, 190, 0.035) 0%, rgba(147, 166, 190, 0) 70%),
+    #0e0e10;
+  font-family: "Garet", "Athiti", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+}
+
+.admin-login::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  opacity: 0.04;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.admin-login *,
+.admin-login *::before,
+.admin-login *::after {
+  box-sizing: border-box;
+}
+
+.admin-login button,
+.admin-login input {
+  font-family: inherit;
+}
+
+.admin-login__container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Brand header above card */
+.admin-login__brand-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.admin-login__mark {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #f7f7f7;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-login__mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.admin-login__brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.admin-login__brand-text strong {
+  font-family: "Garet", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f7f7f7;
+}
+
+.admin-login__brand-text small {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Login Card */
+.admin-login__card {
+  width: 100%;
+  padding: clamp(28px, 4vw, 38px) clamp(24px, 4vw, 34px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 22px;
+  background: #141417;
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65);
+}
+
+.admin-login__card h1,
+.admin-login__card h2 {
+  margin: 0 0 8px;
+  font-family: "Garet", var(--pb-font);
+  font-size: clamp(22px, 3vw, 26px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: #f7f7f7;
+  text-align: center;
+}
+
+.admin-login__subtitle {
+  margin: 0 0 28px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.admin-login__field-label {
+  display: block;
+  margin-bottom: 8px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.admin-login__field {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: #09090b;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.admin-login__field:focus-within {
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15);
+}
+
+.admin-login__field-icon {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.admin-login__field-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.admin-login__field input {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f7f7f7;
+  font-size: 14.5px;
+}
+
+.admin-login__field input::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.admin-login__password-toggle {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.admin-login__password-toggle:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.admin-login__password-toggle:focus-visible,
+.admin-login__submit:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.admin-login__password-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.admin-login__error {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.1);
+  color: #fca5a5;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.admin-login__submit {
+  position: relative;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: #f7f7f7;
+  color: #0e0e10;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+  transition: background 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+.admin-login__submit:hover:not(:disabled) {
+  background: #ffffff;
+  box-shadow: 0 6px 24px rgba(255, 255, 255, 0.14);
+}
+
+.admin-login__submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.admin-login__submit:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.admin-login__spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(14, 14, 16, 0.3);
+  border-top-color: #0e0e10;
+  border-radius: 50%;
+  animation: admin-login-spin 0.8s linear infinite;
+}
+
+@keyframes admin-login-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Note with generous margin from the submit button */
+.admin-login__card-note {
+  margin: 32px 0 0;
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+}

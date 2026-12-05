@@ -1,0 +1,22 @@
+{
+  "event": {
+    "id": "event-default",
+    "name": "Photo Booth Event"
+  },
+  "camera": {
+    "resolution": "3840x2160",
+    "mirror": true,
+    "defaultDeviceId": ""
+  },
+  "countdown": [7, 10, 15],
+  "qrDownload": true,
+  "sound": true,
+  "defaultLayout": "layout-4strip",
+  "defaultBackground": "#f5f0e8",
+  "framesEnabled": true,
+  "retentionHours": 24,
+  "printEnabled": false,
+  "branding": {
+    "logoUrls": []
+  }
+}

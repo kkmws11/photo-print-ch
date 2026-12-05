@@ -1,0 +1,41 @@
+{
+  "layouts": [
+    {
+      "id": "layout-4strip",
+      "name": "Strip 4",
+      "photoCount": 4,
+      "orientation": "portrait",
+      "width": 1080,
+      "height": 3200,
+      "padding": 36,
+      "gap": 24,
+      "border": 0,
+      "cells": [
+        {
+          "x": 0.05,
+          "y": 0.02,
+          "width": 0.9,
+          "height": 0.227813
+        },
+        {
+          "x": 0.05,
+          "y": 0.265,
+          "width": 0.9,
+          "height": 0.227813
+        },
+        {
+          "x": 0.05,
+          "y": 0.51,
+          "width": 0.9,
+          "height": 0.227813
+        },
+        {
+          "x": 0.05,
+          "y": 0.755,
+          "width": 0.9,
+          "height": 0.227813
+        }
+      ]
+    }
+  ]
+}
