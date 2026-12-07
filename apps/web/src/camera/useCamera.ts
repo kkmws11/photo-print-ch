@@ -82,11 +82,7 @@ export function useCamera(config: BoothConfig | null) {
     const selected = preferredDevice !== undefined
       ? preferredDevice
       : deviceId || config?.camera.defaultDeviceId || '';
-    if (!selected) {
-      setStatus('unavailable');
-      setError('ยังไม่ได้เลือกกล้อง ผู้ดูแลต้องค้นหาและเลือกกล้องในหน้าตั้งค่าก่อนเริ่มถ่าย');
-      return;
-    }
+    // No saved camera yet (fresh install): open the browser's default camera.
     const [width, height] = (config?.camera.resolution ?? '1920x1080').split('x').map(Number);
     const buildConstraints = (withDevice: boolean): MediaTrackConstraints => ({
       width: { ideal: width },
@@ -100,7 +96,9 @@ export function useCamera(config: BoothConfig | null) {
     // Try the configured camera first; if it is genuinely gone, open whatever
     // camera the machine has rather than dying. Permission failures (the only
     // other common cause) are NOT recovered — those need the user's tap.
-    const requestStream = () => navigator.mediaDevices!.getUserMedia({ audio: false, video: buildConstraints(true) })
+    const requestStream = () => !selected
+      ? navigator.mediaDevices!.getUserMedia({ audio: false, video: buildConstraints(false) })
+      : navigator.mediaDevices!.getUserMedia({ audio: false, video: buildConstraints(true) })
       .catch(async deviceError => {
         const name = deviceError instanceof DOMException ? deviceError.name : '';
         if (name !== 'NotFoundError' && name !== 'OverconstrainedError') throw deviceError;
