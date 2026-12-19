@@ -1,6 +1,7 @@
 import type { CapturedPhoto, LayoutDefinition } from '@photo-booth/shared';
 import { coverCrop } from '../camera/crop';
 import { decodePattern } from '../editor/backgrounds';
+import { stickerById, stickerSvgUrl, type PlacedSticker } from '../editor/stickers';
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
 /** Blob URLs are revoked on session reset, but the cache entry (and the decoded
@@ -391,11 +392,71 @@ export function drawBackground(
 }
 
 /**
+ * Paints the guest's stickers on top of the finished sheet. Stickers are
+ * placed by fraction, so the preview and the full-resolution print line up.
+ * A sticker that will not load is skipped silently - the sheet is still a
+ * perfectly good photo without it, and a single bad sticker must never fail
+ * the whole export.
+ */
+export interface LoadedSticker {
+  sticker: PlacedSticker;
+  image: HTMLImageElement;
+}
+
+/**
+ * Resolves the artwork for every sticker once, so callers that paint many
+ * frames (the timelapse exporter) can draw synchronously inside their loop.
+ * Stickers that fail to load are skipped silently.
+ */
+export const loadStickerImages = async (
+  stickers: readonly PlacedSticker[]
+): Promise<LoadedSticker[]> => {
+  const loaded: LoadedSticker[] = [];
+  for (const placed of stickers) {
+    const def = stickerById(placed.stickerId);
+    if (!def) continue;
+    try {
+      loaded.push({ sticker: placed, image: await loadImage(stickerSvgUrl(def)) });
+    } catch {
+      // skip broken stickers
+    }
+  }
+  return loaded;
+};
+
+/** Paints preloaded stickers synchronously (used by the video frame loop). */
+export const paintStickers = (
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  loaded: readonly LoadedSticker[]
+): void => {
+  for (const { sticker: placed, image } of loaded) {
+    const sizePx = placed.size * canvasWidth;
+    ctx.save();
+    ctx.translate(placed.x * canvasWidth, placed.y * canvasHeight);
+    ctx.rotate((placed.rotation * Math.PI) / 180);
+    if (placed.flip) ctx.scale(-1, 1);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, -sizePx / 2, -sizePx / 2, sizePx, sizePx);
+    ctx.restore();
+  }
+};
+
+export const drawStickers = async (
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  stickers: readonly PlacedSticker[]
+): Promise<void> => {
+  const loaded = await loadStickerImages(stickers);
+  paintStickers(ctx, canvasWidth, canvasHeight, loaded);
+};
+
+/**
  * Renders the finished photo: a background, then the captured photos in their
- * layout cells.
- *
- * The booth decorates with a frame pattern and nothing else, so there is no
- * sticker, text or manual-zoom pass to run over the sheet.
+ * layout cells, then the admin overlay frame, then the guest's stickers.
  */
 export async function renderComposition(
   canvas: HTMLCanvasElement,
@@ -404,7 +465,8 @@ export async function renderComposition(
   background: string,
   scale = 1,
   frameOverlay?: string | null,
-  overlayCells?: Array<{ x: number; y: number; width: number; height: number }> | null
+  overlayCells?: Array<{ x: number; y: number; width: number; height: number }> | null,
+  stickers: readonly PlacedSticker[] = []
 ) {
   canvas.width = Math.round(layout.width * scale);
   canvas.height = Math.round(layout.height * scale);
@@ -464,6 +526,12 @@ export async function renderComposition(
     } catch {
       // skip the overlay silently
     }
+  }
+
+  // 4. The guest's stickers, painted last so they sit on top of the photos
+  // and the frame - they are the decoration the guest just chose.
+  if (stickers.length) {
+    await drawStickers(ctx, canvas.width, canvas.height, stickers);
   }
 
   return canvas;

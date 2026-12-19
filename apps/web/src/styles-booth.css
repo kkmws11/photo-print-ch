@@ -2440,16 +2440,11 @@ body:has(.booth-root),
 
 .pb-editor {
   min-height: 100svh;
+  height: 100svh;
+  max-height: 100svh;
   display: flex;
   flex-direction: column;
-}
-
-@media (min-width: 1025px) {
-  .pb-editor {
-    height: 100svh;
-    max-height: 100svh;
-    overflow: hidden;
-  }
+  overflow: hidden;
 }
 
 .pb-editor__body {
@@ -2478,8 +2473,9 @@ body:has(.booth-root),
   position: relative;
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: clamp(12px, 1.8vw, 24px);
   background: radial-gradient(ellipse 75% 75% at 50% 50%, #15151a 0%, #08080a 100%);
   border: 0;
@@ -2550,12 +2546,24 @@ body:has(.booth-root),
   transform: translateY(-1px);
 }
 
-.pb-editor__canvas-frame {
+/* The wrapper carries the sizing (aspect ratio + height cap) so the frame
+   inside can simply fill it; a percentage height only resolves against a
+   parent with a definite height. */
+.pb-editor__canvas-wrap {
   position: relative;
+  flex: 0 0 auto;
   aspect-ratio: var(--pb-preview-ratio, 1080 / 3200);
   height: min(100%, calc(100svh - 260px), 740px);
   width: auto;
   max-width: 100%;
+  max-height: 100%;
+  display: block;
+}
+
+.pb-editor__canvas-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
   border-radius: var(--pb-radius-sm);
   overflow: hidden;
   background: #fff;
@@ -2563,17 +2571,6 @@ body:has(.booth-root),
     0 28px 70px rgba(0, 0, 0, 0.8),
     0 4px 16px rgba(0, 0, 0, 0.5);
   transition: box-shadow var(--pb-base);
-}
-
-.pb-editor__canvas-frame--zoomable {
-  padding: 0;
-  border: 0;
-  cursor: zoom-in;
-  display: block;
-}
-
-.pb-editor__canvas-frame--zoomable:disabled {
-  cursor: default;
 }
 
 .pb-editor__canvas-frame canvas {
@@ -2614,6 +2611,38 @@ body:has(.booth-root),
   border-radius: var(--pb-radius-lg);
   background: var(--pb-surface);
   overflow: hidden;
+}
+
+.pb-editor__tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px 10px 0;
+}
+
+.pb-editor__tabs button {
+  min-height: 44px;
+  padding: 8px 6px;
+  border-radius: var(--pb-radius-md);
+  border: 1px solid var(--pb-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.pb-editor__tabs button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f7f7f7;
+}
+
+.pb-editor__tabs button.is-active {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  box-shadow: inset 0 -2px 0 var(--pb-accent, #ffd43b);
 }
 
 .pb-editor__side-scroll {
@@ -3239,11 +3268,62 @@ body:has(.booth-root),
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8), 0 4px 14px rgba(0, 0, 0, 0.5);
 }
 
-.pb-result__photo-frame img {
+.pb-result__photo-frame img,
+.pb-result__photo-frame video {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.pb-result__photo-frame--video {
+  background: #000000;
+  cursor: default;
+}
+
+.pb-result__photo-frame--video:hover {
+  transform: none;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.72), 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Leave room under the frame for the "แสดงภาพนิ่ง" toggle. */
+.pb-result__photo--with-toggle .pb-result__photo-frame {
+  max-height: calc(100% - 68px);
+}
+
+.pb-result__media-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: clamp(10px, 1.6vh, 16px);
+  padding: 10px 24px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #ffffff;
+  font-family: "Athiti", "Anuphan", sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.pb-result__media-toggle:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.pb-result__media-toggle:active {
+  transform: scale(0.97);
 }
 
 .pb-result__photo-actions {
@@ -3782,7 +3862,6 @@ body:has(.booth-root),
   }
 
   .pb-camera__body,
-  .pb-editor__body,
   .pb-result {
     height: auto;
     max-height: none;
@@ -3802,7 +3881,7 @@ body:has(.booth-root),
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .pb-editor__canvas-frame {
+  .pb-editor__canvas-wrap {
     height: min(62svh, 620px);
     width: auto;
   }
@@ -3909,11 +3988,7 @@ body:has(.booth-root),
     background: var(--pb-surface-2);
   }
 
-  .pb-editor__side {
-    overflow: visible;
-  }
-
-  .pb-editor__canvas-frame {
+  .pb-editor__canvas-wrap {
     height: min(56svh, 500px);
     width: auto;
   }
@@ -3925,6 +4000,20 @@ body:has(.booth-root),
 
   .pb-result__body {
     gap: 18px;
+  }
+}
+
+/* Small portrait screens: stack the tool panel under the stage so the
+   preview keeps the full width instead of being squeezed beside the panel. */
+@media (max-width: 640px) {
+  .pb-editor__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 40svh);
+  }
+
+  .pb-editor__side {
+    min-height: 0;
+    overflow: hidden;
   }
 }
 
@@ -4387,4 +4476,411 @@ body:has(.booth-root),
   color: #ff4f4f;
   letter-spacing: 0.01em;
   text-align: center;
+}
+/* ------------------------------------------------------------------ *
+ * Sticker editor
+ * ------------------------------------------------------------------ */
+
+.pb-editor__canvas-frame canvas {
+  touch-action: none;
+  cursor: grab;
+  /* Keep taps on stickers from selecting text or triggering a mobile
+     double-tap zoom, which made a press land on the wrong place. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pb-editor__canvas-frame canvas:active {
+  cursor: grabbing;
+}
+
+
+/* Canva-style selection frame: a bounding box that follows the selected
+   sticker, four corner handles that drag-scale it and a rotator knob above
+   the top edge. The box itself ignores the pointer so taps on the sticker
+   body still reach the canvas drag handler - only the handles take input. */
+.pb-editor__sticker-box {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.pb-editor__sticker-box-outline {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.pb-editor__sticker-box-stem {
+  position: absolute;
+  left: 50%;
+  top: -34px;
+  width: 2px;
+  height: 34px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+.pb-editor__sticker-box-rotate,
+.pb-editor__sticker-box-handle {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  padding: 0;
+  border-radius: 50%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pb-editor__sticker-box-rotate {
+  left: 50%;
+  top: -34px;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  background: #ffd43b;
+  border: 2px solid #18181b;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  cursor: grab;
+}
+
+.pb-editor__sticker-box-rotate:active {
+  cursor: grabbing;
+}
+
+.pb-editor__sticker-box-handle {
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  background: #ffffff;
+  border: 2px solid #18181b;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.pb-editor__sticker-box-handle--nw {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+
+.pb-editor__sticker-box-handle--ne {
+  left: 100%;
+  top: 0;
+  cursor: nesw-resize;
+}
+
+.pb-editor__sticker-box-handle--se {
+  left: 100%;
+  top: 100%;
+  cursor: nwse-resize;
+}
+
+.pb-editor__sticker-box-handle--sw {
+  left: 0;
+  top: 100%;
+  cursor: nesw-resize;
+}
+
+/* Small tap-only actions parked diagonally outside each corner of the
+   selection box - done, delete, duplicate, flip. They sit far enough out
+   that they never crowd the resize handles on the corners themselves. */
+.pb-editor__sticker-box-action {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: manipulation;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(14, 14, 16, 0.82);
+  color: #f7f7f7;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, scale 0.15s ease;
+}
+
+.pb-editor__sticker-box-action:hover {
+  background: rgba(14, 14, 16, 0.95);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.pb-editor__sticker-box-action:active {
+  scale: 0.9;
+}
+
+.pb-editor__sticker-box-action--danger {
+  color: #fca5a5;
+}
+
+.pb-editor__sticker-box-action--tl {
+  left: -24px;
+  top: -24px;
+}
+
+.pb-editor__sticker-box-action--tr {
+  left: calc(100% + 24px);
+  top: -24px;
+}
+
+.pb-editor__sticker-box-action--br {
+  left: calc(100% + 24px);
+  top: calc(100% + 24px);
+}
+
+.pb-editor__sticker-box-action--bl {
+  left: -24px;
+  top: calc(100% + 24px);
+}
+
+.pb-sticker__head-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pb-sticker__undo-btn {
+  padding: 4px 10px;
+  border-radius: var(--pb-radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f7f7f7;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.pb-sticker__undo-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.pb-sticker__undo-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pb-sticker__christmas-preset {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--pb-radius-md);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: linear-gradient(120deg, rgba(239, 68, 68, 0.22), rgba(47, 158, 68, 0.22));
+  color: #fff7ed;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.pb-sticker__christmas-preset:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 212, 59, 0.8);
+  box-shadow: 0 6px 18px rgba(239, 68, 68, 0.3);
+}
+
+.pb-sticker__christmas-preset:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.pb-sticker__christmas-preset-art {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.pb-sticker__christmas-preset-art img {
+  width: 100%;
+  height: 100%;
+}
+
+.pb-sticker__christmas-preset-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.pb-sticker__christmas-preset-text strong {
+  font-size: 14px;
+}
+
+.pb-sticker__christmas-preset-text small {
+  font-size: 11px;
+  color: rgba(255, 247, 237, 0.75);
+}
+
+.pb-sticker__christmas-preset-arrow {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.pb-sticker__count {
+  margin: 0;
+  font-size: 11px;
+  color: var(--pb-gray);
+}
+
+.pb-sticker__categories {
+  flex-wrap: wrap;
+}
+
+.pb-sticker__categories button {
+  flex: 1 0 28%;
+}
+
+.pb-sticker__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pb-sticker__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border-radius: var(--pb-radius-md);
+  border: 1px solid var(--pb-border);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.pb-sticker__card:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-2px) scale(1.03);
+}
+
+.pb-sticker__card:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.pb-sticker__card:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pb-sticker__thumb {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+}
+
+.pb-sticker__thumb img {
+  width: 100%;
+  height: 100%;
+}
+
+.pb-sticker__name {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.pb-sticker__selected {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--pb-radius-md);
+  border: 1px solid rgba(255, 212, 59, 0.55);
+  background: rgba(255, 212, 59, 0.07);
+}
+
+.pb-sticker__selected-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f7f7f7;
+}
+
+.pb-sticker__selected-thumb {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+}
+
+.pb-sticker__selected-thumb img {
+  width: 100%;
+  height: 100%;
+}
+
+.pb-sticker__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pb-sticker__controls button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--pb-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f7f7f7;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pb-sticker__controls button:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pb-sticker__controls button:active {
+  transform: scale(0.94);
+}
+
+.pb-sticker__controls-remove {
+  color: #fca5a5 !important;
+}
+
+.pb-sticker__selected-hint,
+.pb-sticker__hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--pb-gray);
+}
+
+.pb-sticker__hint-dismiss {
+  margin-left: 6px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
 }

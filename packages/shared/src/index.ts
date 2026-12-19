@@ -40,6 +40,9 @@ export interface SessionDto {
   failureReason: string | null; createdAt: string; updatedAt: string; completedAt: string | null;
   publicUrl?: string;
   branding?: BoothBranding;
+  /** Guest decoration document (stickers, …) written through PATCH editJson.
+   *  Opaque to the server; the booth validates it before use. */
+  editJson?: unknown;
 }
 export type PublicSessionDto = Omit<SessionDto, 'sessionToken' | 'publicToken' | 'publicUrl'>;
 export interface BoothConfig {
@@ -50,19 +53,9 @@ export interface BoothConfig {
   printEnabled?: boolean;
   /** When true (default), uploaded overlay frames appear in the guest editor. */
   framesEnabled?: boolean;
-  /** Master switch for sending share links by email (via Resend). */
-  emailEnabled?: boolean;
-  /** Optional fixed recipient: lets the booth send links without any guest input. */
-  emailTo?: string;
-  /** Optional sender address; falls back to the EMAIL_FROM environment variable. */
-  emailFrom?: string;
   /** Logos for the booth header. Up to MAX_BRANDING_LOGOS, stored as data URLs. */
   branding?: BoothBranding;
 }
-/** What guests may see: never expose the operator's configured addresses. */
-export type PublicBoothConfig = Omit<BoothConfig, 'emailTo' | 'emailFrom'> & {
-  emailRecipientConfigured?: boolean;
-};
 export type PrintJobStatus = 'pending_scan' | 'queued' | 'printing' | 'completed' | 'cancelled';
 
 /** The booth header shows at most this many logos. */

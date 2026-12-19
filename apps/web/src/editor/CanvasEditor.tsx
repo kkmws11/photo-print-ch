@@ -6,6 +6,9 @@ import { getFrameById } from '../frames';
 import { buildPhotoSlideshow } from '../composition/photoGif';
 import { sessionVideoRecorder } from '../camera/stripVideo';
 import { BackgroundTool } from './Tools';
+import { StickerTool } from './StickerTool';
+import { StickerSelection } from './StickerSelection';
+import { stickerContainsPoint } from './stickers';
 import * as api from '../api';
 import { useBoothStore } from '../booth/store';
 import { BoothHeader, Btn, ErrorBanner, StatusChip } from '../booth/ui';
@@ -42,6 +45,10 @@ export function CanvasEditor() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const finishLock = useRef(false);
   const renderRequest = useRef(0);
+  // Active sticker drag: the grabbed sticker, where the press started, and
+  // whether the pointer has moved far enough to count as a drag. A plain tap
+  // must only select - it must never nudge the sticker.
+  const dragRef = useRef<{ instanceId: string; startX: number; startY: number; origX: number; origY: number; active: boolean } | null>(null);
 
   // The finish flow renders six distinct steps; the bar and the checklist below
   // walk the guest through each one so the wait never feels like a freeze.
@@ -58,6 +65,8 @@ export function CanvasEditor() {
   const [previewState, setPreviewState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [zoomOpen, setZoomOpen] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  // The sidebar shows one tool at a time: background/frame or stickers.
+  const [editorTab, setEditorTab] = useState<'background' | 'stickers'>('background');
 
   const closeZoom = () => { setZoomOpen(false); };
 
@@ -99,7 +108,7 @@ export function CanvasEditor() {
     void (async () => {
       const { src, cells } = await resolveOverlay();
       if (request !== renderRequest.current) return;
-      await renderComposition(working, layout, store.photos, store.backgroundColor, 0.45, src, cells)
+      await renderComposition(working, layout, store.photos, store.backgroundColor, 0.45, src, cells, store.stickers)
         .then(() => {
           if (request !== renderRequest.current) return;
           target.width = working.width;
@@ -122,7 +131,7 @@ export function CanvasEditor() {
       if (request === renderRequest.current) renderRequest.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.layout, store.photos, store.backgroundColor, store.frameOverlay, store.setError]);
+  }, [store.layout, store.photos, store.backgroundColor, store.frameOverlay, store.stickers, store.setError]);
 
   // Export & Final Generation
   const finish = async () => {
@@ -160,12 +169,15 @@ export function CanvasEditor() {
         return;
       }
       if (!photos.length) throw new Error('ไม่พบภาพถ่ายต้นฉบับ กรุณาย้อนกลับไปถ่ายภาพใหม่');
-      store.hydrate(latest, store.layout, photos, 'EDITING');
+      // Capture the decorations before hydrate, which reloads the session from
+      // the server and would otherwise drop unsynced sticker edits.
+      const chosenStickers = store.stickers;
+      store.hydrate(latest, store.layout, photos, 'EDITING', undefined, chosenStickers);
 
       setStage(1);
       const { src: overlay, cells: overlayCells } = await resolveOverlay();
       const full = document.createElement('canvas');
-      await renderComposition(full, store.layout, photos, store.backgroundColor, 1, overlay, overlayCells);
+      await renderComposition(full, store.layout, photos, store.backgroundColor, 1, overlay, overlayCells, chosenStickers);
 
       setStage(2);
       const final = await canvasBlob(full);
@@ -198,7 +210,7 @@ export function CanvasEditor() {
       try {
         const rec = sessionVideoRecorder(latest.id, chosenLayout);
         if (rec.frameCounts.some(c => c > 0)) {
-          const vBlob = await rec.stopAndEncode(chosenBg, chosenOverlay);
+          const vBlob = await rec.stopAndEncode(chosenBg, chosenOverlay, chosenStickers);
           if (vBlob) {
             await api.uploadAsset(latest, 'video', 0, vBlob);
           }
@@ -209,7 +221,7 @@ export function CanvasEditor() {
 
       setStage(5);
       const completed = await api.completeSession(latest);
-      store.hydrate(completed, store.layout, photos, 'RESULT');
+      store.hydrate(completed, store.layout, photos, 'RESULT', undefined, chosenStickers);
       if (!store.transition('RESULT')) {
         store.transition('DOWNLOAD');
       }
@@ -230,6 +242,64 @@ export function CanvasEditor() {
     if (!ok) store.transition('PHOTO_REVIEW');
   };
 
+  // Sticker dragging on the preview canvas. Coordinates are converted to sheet
+  // fractions so the drag works at any preview size; the render effect picks
+  // the change up on the next frame.
+  const canvasFraction = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return {
+      x: (event.clientX - rect.left) / rect.width,
+      y: (event.clientY - rect.top) / rect.height,
+      width: rect.width,
+      height: rect.height
+    };
+  };
+
+  const onCanvasPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    // Deliberately no `previewState` guard: the preview flickers back to
+    // 'loading' on every re-render (a drag, a resize, a selection), and a
+    // guard here made taps land in that window and do nothing.
+    const point = canvasFraction(event);
+    if (!point) return;
+    const canvasWidth = canvas.current?.width ?? previewWidth;
+    const canvasHeight = canvas.current?.height ?? previewHeight;
+    const hit = [...store.stickers].reverse().find(sticker =>
+      stickerContainsPoint(sticker, point.x * canvasWidth, point.y * canvasHeight, canvasWidth, canvasHeight)
+    );
+    if (!hit) {
+      store.setSelectedSticker(null);
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    store.setSelectedSticker(hit.instanceId);
+    dragRef.current = { instanceId: hit.instanceId, startX: point.x, startY: point.y, origX: hit.x, origY: hit.y, active: false };
+  };
+
+  const onCanvasPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const point = canvasFraction(event);
+    if (!point) return;
+    // A tap with a finger wobble must not move the sticker: only start
+    // dragging once the pointer has travelled past a small threshold, and
+    // measure the grab offset from the original press point so there is
+    // no jump when the drag engages.
+    if (!drag.active) {
+      if (Math.abs(point.x - drag.startX) + Math.abs(point.y - drag.startY) < 0.012) return;
+      drag.active = true;
+      // Snapshot before the first live move, so one undo restores the whole
+      // drag instead of only its last step.
+      store.recordStickerHistory();
+    }
+    store.updateSticker(drag.instanceId, {
+      x: Math.min(1, Math.max(0, drag.origX + (point.x - drag.startX))),
+      y: Math.min(1, Math.max(0, drag.origY + (point.y - drag.startY)))
+    }, false);
+  };
+
+  const onCanvasPointerUp = () => { dragRef.current = null; };
+
   const handleProceed = () => {
     if (store.busy) return;
     // Support test runners that spy/mock window.confirm
@@ -248,6 +318,21 @@ export function CanvasEditor() {
   const previewWidth = store.layout?.width ?? 1080;
   const previewHeight = store.layout?.height ?? 1920;
   const previewRatio = previewWidth / previewHeight;
+  const selectedSticker = store.stickers.find(sticker => sticker.instanceId === store.selectedStickerId) ?? null;
+
+  // The frame's on-screen size, so the sticker popover can sit exactly on
+  // top of the sticker it belongs to.
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [frameBox, setFrameBox] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const element = frameRef.current;
+    if (!element) return;
+    const update = () => setFrameBox({ width: element.offsetWidth, height: element.offsetHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const glowColor = store.backgroundColor?.startsWith('#')
     ? `${store.backgroundColor}40`
@@ -289,21 +374,28 @@ export function CanvasEditor() {
               </Btn>
             </div>
 
-            <button
-              type="button"
-              className="pb-editor__canvas-frame pb-editor__canvas-frame--zoomable"
+            <div
+              className="pb-editor__canvas-wrap"
+              ref={frameRef}
               style={{ '--pb-preview-ratio': previewRatio } as CSSProperties}
-              onClick={() => { if (previewState === 'ready') setZoomOpen(true); }}
-              aria-label="ขยายดูตัวอย่างรูปภาพ"
-              disabled={previewState !== 'ready'}
             >
-              <canvas
-                ref={canvas}
-                width={previewWidth}
-                height={previewHeight}
-                aria-hidden="true"
-              />
-            </button>
+              <div className="pb-editor__canvas-frame">
+                <canvas
+                  ref={canvas}
+                  width={previewWidth}
+                  height={previewHeight}
+                  aria-hidden="true"
+                  onPointerDown={onCanvasPointerDown}
+                  onPointerMove={onCanvasPointerMove}
+                  onPointerUp={onCanvasPointerUp}
+                  onPointerCancel={onCanvasPointerUp}
+                />
+              </div>
+
+              {selectedSticker && frameBox && frameBox.width > 0 && (
+                <StickerSelection sticker={selectedSticker} box={frameBox} containerRef={frameRef} />
+              )}
+            </div>
 
             {!store.photos.length && (
               <div className="pb-editor__empty">
@@ -318,10 +410,36 @@ export function CanvasEditor() {
         </section>
 
         <aside className="pb-editor__side" aria-label="เครื่องมือแต่งภาพ">
+          <div className="pb-editor__tabs" role="tablist" aria-label="เครื่องมือตกแต่ง">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={editorTab === 'background'}
+              className={editorTab === 'background' ? 'is-active' : ''}
+              onClick={() => setEditorTab('background')}
+            >
+              กรอบ / พื้นหลัง
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={editorTab === 'stickers'}
+              className={editorTab === 'stickers' ? 'is-active' : ''}
+              onClick={() => setEditorTab('stickers')}
+            >
+              สติกเกอร์{store.stickers.length > 0 ? ` (${store.stickers.length})` : ''}
+            </button>
+          </div>
           <div className="pb-editor__side-scroll">
-            <div className="pb-editor__section">
-              <BackgroundTool />
-            </div>
+            {editorTab === 'background' ? (
+              <div className="pb-editor__section">
+                <BackgroundTool />
+              </div>
+            ) : (
+              <div className="pb-editor__section">
+                <StickerTool />
+              </div>
+            )}
           </div>
         </aside>
       </div>

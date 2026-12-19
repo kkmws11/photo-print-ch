@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import * as api from '../api';
 import { QR } from '../components/QR';
 import { useBoothStore } from './store';
@@ -37,11 +38,33 @@ export function DownloadScreen() {
   const [session, setSession] = useState<SessionDto | null>(initial);
   const [loading, setLoading] = useState<boolean>(!initial || !initial.files.some(f => f.type === 'final'));
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
+  const [showStill, setShowStill] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [countdown, setCountdown] = useState<number>(RETURN_TIMEOUT_SECONDS);
   const [now, setNow] = useState<number>(() => Date.now());
   const [zoomed, setZoomed] = useState(false);
   const pollTimerRef = useRef<number | null>(null);
   const returnTimerRef = useRef<number | null>(null);
+
+  const videoFile = session?.files.find(item => item.type === 'video');
+  const videoFileId = videoFile?.id;
+  const publicToken = session?.publicToken ?? '';
+
+  // The timelapse clip is streamed inline from the public share URL; only fall
+  // back to an authenticated blob when the session has no public token.
+  useEffect(() => {
+    setShowStill(false);
+    setVideoFailed(false);
+    setVideoBlobUrl(null);
+    if (!session || !videoFileId || publicToken) return;
+    let cancelled = false;
+    void api.sessionFileBlobUrl(session, videoFileId)
+      .then(url => { if (!cancelled) setVideoBlobUrl(url); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.id, videoFileId, publicToken]);
 
   // The store can hand us a different session snapshot once the editor finishes
   // composing. `useState(initial)` only ever looked at the first render, so the
@@ -252,10 +275,20 @@ export function DownloadScreen() {
   }
 
   // Final photo and share link
-  const publicToken = session?.publicToken ?? '';
   const photoUrl = finalFile && publicToken
     ? api.publicFileUrl(publicToken, finalFile.id)
     : blobUrl ?? '';
+  // Timelapse clip recorded while the guest was shooting; fall back to the
+  // still image when a session has no clip (or the browser cannot play it).
+  const videoUrl = videoFileId
+    ? (publicToken ? api.publicFileUrl(publicToken, videoFileId) : videoBlobUrl)
+    : null;
+  const canShowVideo = Boolean(videoUrl && !videoFailed);
+  const showingVideo = canShowVideo && !showStill;
+  const layout = session?.layout;
+  const previewRatioStyle = layout && layout.width > 0 && layout.height > 0
+    ? ({ '--pb-preview-ratio': `${layout.width} / ${layout.height}` } as CSSProperties)
+    : undefined;
   // The QR must point at the address the guest actually opened (LAN IP, domain,
   // ...), not at whatever host the API saw. Behind a dev proxy the API can report
   // 127.0.0.1, which is useless once a phone scans the code.
@@ -263,7 +296,7 @@ export function DownloadScreen() {
   const qrReady = Boolean(shareUrl && finalFile && !expired);
 
   return (
-    <main className="pb-page pb-result" aria-label="รับภาพ">
+    <main className="pb-page pb-result" aria-label="รับภาพ" style={previewRatioStyle}>
       <div className="pb-result__aurora" aria-hidden="true" />
 
       <BoothHeader
@@ -272,27 +305,64 @@ export function DownloadScreen() {
       />
 
       <div className="pb-result__body">
-        {/* Column 1: Left - Photo Strip */}
-        <section className="pb-result__photo" aria-label="ภาพถ่ายของคุณ">
+        {/* Column 1: Left - Timelapse video (with a toggle to the still photo) */}
+        <section
+          className={`pb-result__photo${canShowVideo ? ' pb-result__photo--with-toggle' : ''}`}
+          aria-label="ภาพถ่ายของคุณ"
+        >
           <figure
-            className="pb-result__photo-frame"
-            onClick={() => photoUrl && setZoomed(true)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
+            className={`pb-result__photo-frame${showingVideo ? ' pb-result__photo-frame--video' : ''}`}
+            onClick={showingVideo ? undefined : () => photoUrl && setZoomed(true)}
+            role={showingVideo ? undefined : 'button'}
+            tabIndex={showingVideo ? undefined : 0}
+            onKeyDown={showingVideo ? undefined : (e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 if (photoUrl) setZoomed(true);
               }
             }}
-            aria-label="แตะเพื่อดูภาพขนาดใหญ่"
+            aria-label={showingVideo ? 'วิดีโอ Timelapse จากตู้ถ่ายภาพ' : 'แตะเพื่อดูภาพขนาดใหญ่'}
           >
-            {photoUrl ? (
+            {showingVideo ? (
+              <video
+                key={videoUrl}
+                src={videoUrl ?? undefined}
+                poster={photoUrl || undefined}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                onError={() => setVideoFailed(true)}
+                aria-label="วิดีโอ Timelapse จากตู้ถ่ายภาพ"
+              />
+            ) : photoUrl ? (
               <img src={photoUrl} alt="ภาพถ่ายของคุณ" />
             ) : (
               <Loader label="กำลังโหลดภาพ…" />
             )}
           </figure>
+          {canShowVideo && (
+            <button
+              type="button"
+              className="pb-result__media-toggle"
+              onClick={() => setShowStill(prev => !prev)}
+            >
+              {showStill ? (
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="2.5" y="5" width="13" height="14" rx="2.5" />
+                  <path d="m15.5 10 6-3.5v11l-6-3.5" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <circle cx="8.5" cy="10" r="1.5" />
+                  <path d="m21 16-5-5-8 8" />
+                </svg>
+              )}
+              <span>{showStill ? 'แสดงวิดีโอ Timelapse' : 'แสดงภาพนิ่ง'}</span>
+            </button>
+          )}
         </section>
 
         {/* Column 2: Center - QR Code Card */}

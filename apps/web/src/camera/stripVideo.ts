@@ -1,6 +1,7 @@
 import { coverCrop, layoutCellAspect } from './crop';
-import { drawBackground, preloadImage } from '../composition/render';
+import { drawBackground, loadStickerImages, paintStickers, preloadImage } from '../composition/render';
 import type { LayoutDefinition } from '@photo-booth/shared';
+import type { PlacedSticker } from '../editor/stickers';
 
 /** Output width of the strip video. Sharp on phones, small enough for the share ZIP. */
 export const STRIP_VIDEO_WIDTH = 540;
@@ -198,7 +199,8 @@ export class StripVideoRecorder {
     overlay?: {
       src: string;
       cells: { x: number; y: number; width: number; height: number }[] | null;
-    }
+    },
+    stickers: readonly PlacedSticker[] = []
   ): Promise<Blob | null> {
     this.lastError = null;
     if (typeof document === 'undefined') {
@@ -254,6 +256,9 @@ export class StripVideoRecorder {
     // The slideshow GIF deliberately stays frame-less.
     const overlayImage = overlay?.src ? await preloadImage(overlay.src).catch(() => null) : null;
     const overlayCells = overlay?.cells && overlay.cells.length > 0 ? overlay.cells : null;
+    // Stickers are baked into every frame, on top of the overlay artwork -
+    // the same layer order as renderComposition().
+    const stickerImages = stickers.length ? await loadStickerImages(stickers) : [];
 
     return new Promise<Blob | null>(resolve => {
       // Safari/canvas histories: `captureStream(0)` only emits frames we push
@@ -356,6 +361,9 @@ export class StripVideoRecorder {
         // print stretches it to the sheet.
         if (overlayImage) {
           ctx.drawImage(overlayImage, 0, 0, outWidth, outHeight);
+        }
+        if (stickerImages.length) {
+          paintStickers(ctx, outWidth, outHeight, stickerImages);
         }
         if (manualFrames) track.requestFrame?.();
         t += 1;

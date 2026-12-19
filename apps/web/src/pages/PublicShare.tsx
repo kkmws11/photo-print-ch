@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { brandingLogoUrls, brandingText, type BoothBranding, type PrintJobDto, type PublicSessionDto } from '@photo-booth/shared';
 import { Button, Loader } from '../components/Primitives';
@@ -129,19 +128,12 @@ export function PublicShare() {
   const [showPrintModal, setShowPrintModal] = useState<boolean>(false);
   const [printJob, setPrintJob] = useState<PrintJobDto | null>(null);
   const [printEnabled, setPrintEnabled] = useState<boolean>(false);
-  const [emailEnabled, setEmailEnabled] = useState<boolean>(false);
-  const [emailRecipientConfigured, setEmailRecipientConfigured] = useState<boolean>(false);
-  const [email, setEmail] = useState<string>('');
-  const [emailSending, setEmailSending] = useState<boolean>(false);
-  const [emailMessage, setEmailMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const timerRef = useRef<number | null>(null);
   const completedPollsRef = useRef<number>(0);
 
   useEffect(() => {
     void api.getConfig().then(cfg => {
       if (cfg?.branding) setBranding(cfg.branding);
-      setEmailEnabled(cfg?.emailEnabled === true);
-      setEmailRecipientConfigured(cfg?.emailRecipientConfigured === true);
     }).catch(() => {});
   }, []);
 
@@ -273,24 +265,6 @@ export function PublicShare() {
       } catch {
         // Ignore clipboard failure
       }
-    }
-  };
-
-  const handleEmailSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (emailSending) return;
-    setEmailSending(true);
-    setEmailMessage(null);
-    try {
-      const result = await api.sendSessionEmail(token, email.trim() || undefined);
-      setEmailMessage({ kind: 'ok', text: `ส่งลิงก์ไปที่ ${result.to} แล้ว ✓` });
-    } catch (cause) {
-      setEmailMessage({
-        kind: 'error',
-        text: cause instanceof Error ? cause.message : 'ส่งอีเมลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
-      });
-    } finally {
-      setEmailSending(false);
     }
   };
 
@@ -721,38 +695,6 @@ export function PublicShare() {
           {saveTip && <p className="share-v2-tip">{saveTip}</p>}
         </div>
 
-        {emailEnabled && (
-          <form className="share-v2-email" onSubmit={(event) => void handleEmailSubmit(event)}>
-            <label className="share-v2-email__label" htmlFor="share-email-input">
-              ส่งลิงก์รูปทางอีเมล <span>(ไม่บังคับ)</span>
-            </label>
-            <div className="share-v2-email__row">
-              <input
-                id="share-email-input"
-                className="share-v2-email__input"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                maxLength={254}
-                placeholder={emailRecipientConfigured ? 'เว้นว่างเพื่อส่งไปยังอีเมลที่ตั้งไว้' : 'you@example.com'}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-              <button
-                type="submit"
-                className="share-v2-secondary share-v2-email__button"
-                disabled={emailSending}
-              >
-                {emailSending ? 'กำลังส่ง…' : 'ส่งลิงก์'}
-              </button>
-            </div>
-            {emailMessage && (
-              <p className={`share-v2-email__message share-v2-email__message--${emailMessage.kind}`}>
-                {emailMessage.text}
-              </p>
-            )}
-          </form>
-        )}
       </div>
 
       {/* Lightbox Modal */}
