@@ -183,4 +183,58 @@ describe('BoothStore unit tests (BUG-01, BUG-03, BUG-04, BUG-05)', () => {
     expect(useBoothStore.getState().error).toBeTruthy();
   });
 
+  it('adds a sticker, duplicates it offset, and undoes the duplicate', () => {
+    const state = useBoothStore.getState();
+    const id = state.addSticker('xmas-tree');
+    expect(id).toBeTruthy();
+    expect(useBoothStore.getState().stickers).toHaveLength(1);
+    expect(useBoothStore.getState().selectedStickerId).toBe(id);
+
+    const copyId = useBoothStore.getState().duplicateSticker(id!);
+    expect(copyId).toBeTruthy();
+    expect(copyId).not.toBe(id);
+    const [original, copy] = useBoothStore.getState().stickers;
+    expect(copy!.stickerId).toBe('xmas-tree');
+    expect(copy!.x).toBeCloseTo(original!.x + 0.08, 6);
+    expect(useBoothStore.getState().selectedStickerId).toBe(copyId);
+
+    useBoothStore.getState().undoStickers();
+    expect(useBoothStore.getState().stickers).toHaveLength(1);
+  });
+
+  it('refuses to duplicate an unknown sticker', () => {
+    expect(useBoothStore.getState().duplicateSticker('no-such-instance')).toBeNull();
+    expect(useBoothStore.getState().stickers).toHaveLength(0);
+  });
+
+  it('recordStickerHistory snapshots the arrangement so one undo restores a whole gesture', () => {
+    const id = useBoothStore.getState().addSticker('xmas-tree')!;
+    const before = { ...useBoothStore.getState().stickers[0]! };
+
+    // A handle drag: snapshot the pre-gesture arrangement once, then apply
+    // the live updates with history off (as the drag does on every frame).
+    useBoothStore.getState().recordStickerHistory();
+    useBoothStore.getState().updateSticker(id, { size: 0.4 }, false);
+    useBoothStore.getState().updateSticker(id, { rotation: 30 }, false);
+
+    expect(useBoothStore.getState().stickers).toHaveLength(1);
+    expect(useBoothStore.getState().stickers[0]!.size).toBe(0.4);
+    expect(useBoothStore.getState().stickers[0]!.rotation).toBe(30);
+    // addSticker already pushed the empty pre-add state; the gesture adds one
+    // more snapshot on top of it.
+    expect(useBoothStore.getState().stickerHistory).toHaveLength(2);
+
+    // A single undo restores the whole gesture, not just its last step.
+    useBoothStore.getState().undoStickers();
+    const restored = useBoothStore.getState().stickers[0]!;
+    expect(restored.size).toBe(before.size);
+    expect(restored.rotation).toBe(before.rotation);
+    expect(useBoothStore.getState().stickerHistory).toHaveLength(1);
+  });
+
+  it('recordStickerHistory is a no-op with no stickers placed', () => {
+    useBoothStore.getState().recordStickerHistory();
+    expect(useBoothStore.getState().stickerHistory).toHaveLength(0);
+  });
+
 });

@@ -56,13 +56,6 @@ const AudioIcon = () => (
   </svg>
 );
 
-const EmailIcon = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="2.5" y="4.5" width="19" height="15" rx="2" />
-    <path d="m3 6 9 6.5L21 6" />
-  </svg>
-);
-
 const StorageIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -127,10 +120,6 @@ export function Settings() {
 
   // Sound test state
   const [testingSound, setTestingSound] = useState(false);
-
-  // Email delivery state
-  const [testingEmail, setTestingEmail] = useState(false);
-  const [emailTestMessage, setEmailTestMessage] = useState<string | null>(null);
 
   // Stats & storage state
   const [stats, setStats] = useState<BoothStats | null>(null);
@@ -326,24 +315,6 @@ export function Settings() {
       // Audio playback error
     } finally {
       setTestingSound(false);
-    }
-  };
-
-  const handleTestEmail = async () => {
-    if (!key || testingEmail) return;
-    if (dirty) {
-      setEmailTestMessage('กรุณาบันทึกการตั้งค่าก่อนทดสอบส่งอีเมล');
-      return;
-    }
-    setTestingEmail(true);
-    setEmailTestMessage(null);
-    try {
-      const result = await api.testEmail(key);
-      setEmailTestMessage(`ส่งอีเมลทดสอบไปที่ ${result.to} แล้ว ✓`);
-    } catch (cause) {
-      setEmailTestMessage(cause instanceof Error ? cause.message : 'ส่งอีเมลทดสอบไม่สำเร็จ');
-    } finally {
-      setTestingEmail(false);
     }
   };
 
@@ -1026,77 +997,6 @@ export function Settings() {
                   <span className="settings-switch-slider" aria-hidden="true" />
                 </div>
               </label>
-            </div>
-          </section>
-
-          {/* Card: Email delivery via Resend */}
-          <section className="settings-card" aria-labelledby="card-email-title">
-            <header className="settings-card-header">
-              <span className="settings-card-icon" aria-hidden="true">
-                <EmailIcon />
-              </span>
-              <div>
-                <h2 id="card-email-title">ส่งลิงก์รูปทางอีเมล</h2>
-                <p>ส่งลิงก์ดาวน์โหลดรูปให้แขกหรือไปยังอีเมลที่ตั้งไว้ (ใช้ Resend)</p>
-              </div>
-            </header>
-
-            <div className="settings-switches-group">
-              <label className="settings-switch-card">
-                <div className="settings-switch-text">
-                  <strong>เปิดการส่งอีเมล</strong>
-                  <small>แสดงช่องกรอกอีเมลแบบไม่บังคับบนหน้าแชร์ภาพ และส่งอัตโนมัติเมื่อมีอีเมลปลายทาง</small>
-                </div>
-                <div className="settings-switch">
-                  <input
-                    type="checkbox"
-                    checked={config.emailEnabled === true}
-                    onChange={event => patch('emailEnabled', event.target.checked)}
-                  />
-                  <span className="settings-switch-slider" aria-hidden="true" />
-                </div>
-              </label>
-            </div>
-
-            <div className="settings-field">
-              <label className="settings-field-label" htmlFor="email-to-input">อีเมลปลายทาง (ไม่บังคับ)</label>
-              <input
-                id="email-to-input"
-                className="settings-input"
-                type="email"
-                maxLength={254}
-                placeholder="photo@example.com"
-                value={config.emailTo ?? ''}
-                onChange={event => patch('emailTo', event.target.value)}
-              />
-              <small className="settings-hint">ถ้ากรอกไว้ ระบบจะส่งลิงก์ไปที่นี่โดยแขกไม่ต้องใส่อีเมลเลย — เว้นว่างได้ถ้าต้องการให้แขกกรอกเองเท่านั้น</small>
-            </div>
-
-            <div className="settings-field">
-              <label className="settings-field-label" htmlFor="email-from-input">อีเมลผู้ส่ง (ไม่บังคับ)</label>
-              <input
-                id="email-from-input"
-                className="settings-input"
-                type="email"
-                maxLength={254}
-                placeholder="photos@yourdomain.com"
-                value={config.emailFrom ?? ''}
-                onChange={event => patch('emailFrom', event.target.value)}
-              />
-              <small className="settings-hint">ต้องเป็นโดเมนที่ยืนยันใน Resend — ถ้าเว้นว่างจะใช้ค่า EMAIL_FROM จาก .env</small>
-            </div>
-
-            <div className="settings-field">
-              <button
-                type="button"
-                className="pb-btn pb-btn--secondary pb-btn--sm"
-                onClick={() => void handleTestEmail()}
-                disabled={testingEmail || !config.emailEnabled}
-              >
-                {testingEmail ? 'กำลังส่ง…' : '✉️ ส่งอีเมลทดสอบ'}
-              </button>
-              {emailTestMessage && <small className="settings-hint">{emailTestMessage}</small>}
-              <small className="settings-hint">ต้องตั้ง RESEND_API_KEY ใน .env และรีสตาร์ทเซิร์ฟเวอร์ก่อนใช้งาน</small>
             </div>
           </section>
 

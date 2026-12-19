@@ -27,9 +27,7 @@ const envSchema = z.object({
   TLS_CERT_PATH: z.string().optional(),
   TLS_KEY_PATH: z.string().optional(),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(30 * 1024 * 1024),
-  CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(15),
-  RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().optional()
+  CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(15)
 });
 const env = envSchema.parse(process.env);
 

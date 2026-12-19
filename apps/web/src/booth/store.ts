@@ -2,8 +2,16 @@ import { create } from 'zustand';
 import type { BoothConfig, BoothState, CapturedPhoto, LayoutDefinition, SessionDto } from '@photo-booth/shared';
 import { canTransition } from './machine';
 import * as api from '../api';
+import {
+  CHRISTMAS_PRESET,
+  MAX_STICKERS,
+  defaultPlacement,
+  sanitizePlacedStickers,
+  stickerById,
+  type PlacedSticker
+} from '../editor/stickers';
 const revokePhoto=(photo:CapturedPhoto)=>{if(typeof URL!=='undefined'&&photo.localUrl.startsWith('blob:'))URL.revokeObjectURL(photo.localUrl);};
-type ActiveSession={session:SessionDto;layout:LayoutDefinition;photos:CapturedPhoto[];state:import('@photo-booth/shared').BoothState;retakenIndices?:number[]};
+type ActiveSession={session:SessionDto;layout:LayoutDefinition;photos:CapturedPhoto[];state:import('@photo-booth/shared').BoothState;retakenIndices?:number[];stickers?:PlacedSticker[]};
 const ACTIVE_SESSION_KEY='pb:active-session';
 const SCREEN_FLASH_KEY='pb:screen-flash';
 const VIDEO_CAPTURE_KEY='pb:video-capture';
@@ -37,19 +45,75 @@ if(typeof window!=='undefined'){
   window.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushActive();});
   window.addEventListener('pagehide',flushActive);
 }
+
+/**
+ * Stickers are the one decoration that has to survive a reload and a server
+ * refresh, so they are also written into the session's `editJson` - debounced,
+ * fire-and-forget, because a failed sync must never interrupt the guest.
+ */
+let stickerSyncTimer:ReturnType<typeof setTimeout>|undefined;
+const scheduleStickerSync=(session:SessionDto, stickers:PlacedSticker[])=>{
+  if(session.status==='completed')return;
+  clearTimeout(stickerSyncTimer);
+  stickerSyncTimer=setTimeout(()=>{
+    void api.patchSession(session,{editJson:{stickers}}).catch(()=>undefined);
+  },700);
+};
+
+const newInstanceId=()=>(
+  typeof crypto!=='undefined' && typeof crypto.randomUUID==='function'
+    ? crypto.randomUUID()
+    : `st-${Date.now()}-${Math.random().toString(36).slice(2,10)}`
+);
+
+const stickersFromEditJson=(session:SessionDto):PlacedSticker[]=>{
+  const edit=session.editJson;
+  if(typeof edit!=='object'||edit===null||Array.isArray(edit))return [];
+  return sanitizePlacedStickers((edit as Record<string,unknown>).stickers);
+};
+
 interface BoothStore {
   state:BoothState;config:BoothConfig|null;catalogLoaded:boolean;session:SessionDto|null;layout:LayoutDefinition|null;backgroundColor:string;frameOverlay:string|null;lightingColor:string;mirror:boolean;screenFlash:boolean;videoEnabled:boolean;gifEnabled:boolean;countdown:number;photos:CapturedPhoto[];selectedPhotoId:string|null;selectedReviewPhotoId:string|null;retakeIndex:number|null;retakenIndices:number[];busy:boolean;error:string|null;
-  configure:(config:BoothConfig)=>void;hydrate:(session:SessionDto,layout:LayoutDefinition,photos?:CapturedPhoto[],state?:import('@photo-booth/shared').BoothState,retakenIndices?:number[])=>void;transition:(state:BoothState)=>boolean;start:(layout?:LayoutDefinition)=>Promise<void>;selectCameraLayout:(layout:LayoutDefinition)=>Promise<boolean>;setMirror:(value:boolean)=>void;setScreenFlash:(value:boolean)=>void;setVideoEnabled:(value:boolean)=>void;setGifEnabled:(value:boolean)=>void;addPhoto:(photo:CapturedPhoto)=>void;attachFileId:(index:number,fileId:string)=>void;replacePhoto:(index:number,photo:CapturedPhoto)=>void;removeLastPhoto:()=>void;clearPhotos:()=>void;setRetakeIndex:(index:number|null)=>void;setSelectedReviewPhoto:(id:string|null)=>void;selectPhoto:(id:string|null)=>void;setBusy:(busy:boolean)=>void;setError:(error:string|null)=>void;reset:()=>void;
+  stickers:PlacedSticker[];selectedStickerId:string|null;stickerHistory:PlacedSticker[][];
+  configure:(config:BoothConfig)=>void;hydrate:(session:SessionDto,layout:LayoutDefinition,photos?:CapturedPhoto[],state?:import('@photo-booth/shared').BoothState,retakenIndices?:number[],stickers?:PlacedSticker[])=>void;transition:(state:BoothState)=>boolean;start:(layout?:LayoutDefinition)=>Promise<void>;selectCameraLayout:(layout:LayoutDefinition)=>Promise<boolean>;setMirror:(value:boolean)=>void;setScreenFlash:(value:boolean)=>void;setVideoEnabled:(value:boolean)=>void;setGifEnabled:(value:boolean)=>void;addPhoto:(photo:CapturedPhoto)=>void;attachFileId:(index:number,fileId:string)=>void;replacePhoto:(index:number,photo:CapturedPhoto)=>void;removeLastPhoto:()=>void;clearPhotos:()=>void;setRetakeIndex:(index:number|null)=>void;setSelectedReviewPhoto:(id:string|null)=>void;selectPhoto:(id:string|null)=>void;setBusy:(busy:boolean)=>void;setError:(error:string|null)=>void;reset:()=>void;
   setCountdown:(seconds:number)=>void;
   setBackgroundColor:(color:string)=>void;
   setFrameOverlay:(id:string|null)=>void;
+  addSticker:(stickerId:string)=>string|null;
+  duplicateSticker:(instanceId:string)=>string|null;
+  updateSticker:(instanceId:string,patch:Partial<Omit<PlacedSticker,'instanceId'|'stickerId'>>,recordHistory?:boolean)=>void;
+  recordStickerHistory:()=>void;
+  removeSticker:(instanceId:string)=>void;
+  clearStickers:()=>void;
+  undoStickers:()=>void;
+  applyChristmasPreset:()=>void;
+  setSelectedSticker:(id:string|null)=>void;
 }
-export const useBoothStore=create<BoothStore>((set,get)=>({
+export const useBoothStore=create<BoothStore>((set,get)=>{
+  /** Persist the current snapshot to localStorage (debounced, see saveActive). */
+  const persist=()=>{
+    const s=get();
+    if(s.session&&s.layout)saveActive({session:s.session,layout:s.layout,photos:s.photos,state:s.state,retakenIndices:s.retakenIndices,stickers:s.stickers});
+  };
+  /** Commit a new sticker arrangement, remembering the previous one for undo
+   *  unless this is a continuous drag (recordHistory=false). */
+  const commitStickers=(next:PlacedSticker[],opts?:{history?:boolean;select?:string|null})=>{
+    const prev=get().stickers;
+    const patch:Partial<BoothStore>={stickers:next};
+    if(opts?.history!==false)patch.stickerHistory=[...get().stickerHistory.slice(-11),prev];
+    if(opts?.select!==undefined)patch.selectedStickerId=opts.select;
+    set(patch);
+    persist();
+    const s=get();
+    if(s.session)scheduleStickerSync(s.session,next);
+  };
+  return {
   state:'IDLE',config:null,catalogLoaded:false,session:null,layout:null,backgroundColor:'#f5f0e8',frameOverlay:null,lightingColor:'#ffffff',mirror:true,screenFlash:readScreenFlash(),videoEnabled:readVideoCapture(),gifEnabled:readGifSlideshow(),countdown:7,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false,error:null,
+  stickers:[],selectedStickerId:null,stickerHistory:[],
   configure:config=>set(state=>({config,catalogLoaded:true,backgroundColor:state.session?state.backgroundColor:config.defaultBackground,mirror:state.session?state.mirror:config.camera.mirror,countdown:state.session?state.countdown:(config.countdown[0]??7)})),
   // A restored session lands straight on the camera, matching a fresh Start.
-  hydrate:(session,layout,photos=[],state='SHOOTING',retakenIndices=[])=>{const restored={session,layout,photos,state,retakenIndices};set({session,layout,photos,state,countdown:session.countdown,backgroundColor:session.backgroundColor,lightingColor:session.lightingColor,mirror:session.mirror,selectedPhotoId:photos.at(-1)?.id??null,selectedReviewPhotoId:photos.at(-1)?.id??null,retakeIndex:null,retakenIndices,error:null});saveActive(restored);},
-  transition:state=>{const current=get().state;if(current===state){set({error:null});return true;}if(!canTransition(current,state)){set({error:'ไม่สามารถไปยังขั้นตอนนี้ได้'});return false;}set({state,error:null});const value=get();if(value.session&&value.layout)saveActive({session:value.session,layout:value.layout,photos:value.photos,state,retakenIndices:value.retakenIndices});return true;},
+  hydrate:(session,layout,photos=[],state='SHOOTING',retakenIndices=[],stickers)=>{set({session,layout,photos,state,countdown:session.countdown,backgroundColor:session.backgroundColor,lightingColor:session.lightingColor,mirror:session.mirror,selectedPhotoId:photos.at(-1)?.id??null,selectedReviewPhotoId:photos.at(-1)?.id??null,retakeIndex:null,retakenIndices,error:null,stickers:stickers??stickersFromEditJson(session),selectedStickerId:null,stickerHistory:[]});persist();},
+  transition:state=>{const current=get().state;if(current===state){set({error:null});return true;}if(!canTransition(current,state)){set({error:'ไม่สามารถไปยังขั้นตอนนี้ได้'});return false;}set({state,error:null});persist();return true;},
   start:async layout=>{
     try{
       set({busy:true,error:null});
@@ -67,7 +131,7 @@ export const useBoothStore=create<BoothStore>((set,get)=>({
       // opens the camera immediately, and the countdown can be changed from the
       // camera's side panel before the first shot.
       get().reset();
-      set({session,layout,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false});
+      set({session,layout,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false,stickers:[],selectedStickerId:null,stickerHistory:[]});
       get().transition('SHOOTING');
     }catch(error){
       set({busy:false,error:error instanceof Error?error.message:'A new session could not be started.'});
@@ -81,8 +145,7 @@ export const useBoothStore=create<BoothStore>((set,get)=>({
       set({busy:true,error:null});
       const updated=await api.patchSession(current.session,{layoutId:layout.id,layout,photoCount:layout.photoCount});
       set({session:updated,layout,busy:false});
-      const next=get();
-      saveActive({session:updated,layout,photos:next.photos,state:next.state,retakenIndices:next.retakenIndices});
+      persist();
       return true;
     }catch(error){
       set({busy:false,error:error instanceof Error?error.message:'ไม่สามารถเปลี่ยนกรอบรูปได้'});
@@ -93,11 +156,67 @@ export const useBoothStore=create<BoothStore>((set,get)=>({
   // The background is either a flat hex colour or a `pattern:...` string. It is
   // only sent to the server when the sheet is rendered, so persisting the local
   // snapshot here is enough for a reload to keep the guest's choice.
-  setBackgroundColor:color=>{set({backgroundColor:color});const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:current.photos,state:current.state,retakenIndices:current.retakenIndices});},
+  setBackgroundColor:color=>{set({backgroundColor:color});persist();},
   // The overlay is purely a local decoration choice: it is baked into the
   // final render and never round-trips to the server, so keeping the local
   // snapshot in step with the background is all we need.
-  setFrameOverlay:id=>{set({frameOverlay:id});const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:current.photos,state:current.state,retakenIndices:current.retakenIndices});},
+  setFrameOverlay:id=>{set({frameOverlay:id});persist();},
+  addSticker:stickerId=>{
+    if(!stickerById(stickerId))return null;
+    const current=get();
+    if(current.stickers.length>=MAX_STICKERS){set({error:`ใส่สติกเกอร์ได้สูงสุด ${MAX_STICKERS} อัน`});return null;}
+    const placed:PlacedSticker={instanceId:newInstanceId(),stickerId,rotation:0,flip:false,...defaultPlacement(current.stickers.length)};
+    commitStickers([...current.stickers,placed],{select:placed.instanceId});
+    return placed.instanceId;
+  },
+  duplicateSticker:instanceId=>{
+    const current=get().stickers;
+    const source=current.find(sticker=>sticker.instanceId===instanceId);
+    if(!source)return null;
+    if(current.length>=MAX_STICKERS){set({error:`ใส่สติกเกอร์ได้สูงสุด ${MAX_STICKERS} อัน`});return null;}
+    const copy:PlacedSticker={...source,instanceId:newInstanceId(),x:Math.min(1,source.x+0.08),y:Math.min(1,source.y+0.08)};
+    commitStickers([...current,copy],{select:copy.instanceId});
+    return copy.instanceId;
+  },
+  updateSticker:(instanceId,patch,recordHistory=true)=>{
+    const current=get().stickers;
+    const next=current.map(sticker=>sticker.instanceId===instanceId?{...sticker,...patch}:sticker);
+    if(next===current||!next.some((sticker,index)=>sticker!==current[index]))return;
+    commitStickers(next,{history:recordHistory});
+  },
+  // Snapshot the current arrangement before a continuous gesture (a handle
+  // drag, a move drag) starts making live updates with history off, so one
+  // undo restores the whole gesture instead of its last step.
+  recordStickerHistory:()=>{
+    const current=get().stickers;
+    if(!current.length)return;
+    set({stickerHistory:[...get().stickerHistory.slice(-11),current]});
+    persist();
+  },
+  removeSticker:instanceId=>{
+    const current=get().stickers;
+    if(!current.some(sticker=>sticker.instanceId===instanceId))return;
+    commitStickers(current.filter(sticker=>sticker.instanceId!==instanceId),{select:get().selectedStickerId===instanceId?null:undefined});
+  },
+  clearStickers:()=>{
+    if(!get().stickers.length)return;
+    commitStickers([],{select:null});
+  },
+  undoStickers:()=>{
+    const history=get().stickerHistory;
+    if(!history.length)return;
+    set({stickers:history.at(-1)??[],stickerHistory:history.slice(0,-1),selectedStickerId:null});
+    persist();
+    const s=get();
+    if(s.session)scheduleStickerSync(s.session,s.stickers);
+  },
+  applyChristmasPreset:()=>{
+    const next:PlacedSticker[]=CHRISTMAS_PRESET.stickers.map(template=>({instanceId:newInstanceId(),...template}));
+    set({backgroundColor:CHRISTMAS_PRESET.background,frameOverlay:null});
+    commitStickers(next,{select:null});
+  },
+  setSelectedSticker:id=>set({selectedStickerId:id}),
+
   setMirror:value=>set({mirror:value}),
   setScreenFlash:value=>{if(typeof window!=='undefined'){try{window.localStorage.setItem(SCREEN_FLASH_KEY,value?'1':'0')}catch{/* private mode */}}set({screenFlash:value})},
   setVideoEnabled:value=>{if(typeof window!=='undefined'){try{window.localStorage.setItem(VIDEO_CAPTURE_KEY,value?'1':'0')}catch{/* private mode */}}set({videoEnabled:value})},
@@ -105,14 +224,15 @@ export const useBoothStore=create<BoothStore>((set,get)=>({
 
   setRetakeIndex:retakeIndex=>set({retakeIndex}),
   setSelectedReviewPhoto:selectedReviewPhotoId=>set({selectedReviewPhotoId}),
-  addPhoto:photo=>{set(state=>({photos:[...state.photos,photo],selectedPhotoId:photo.id,selectedReviewPhotoId:photo.id}));const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:current.photos,state:current.state,retakenIndices:current.retakenIndices});},
-  attachFileId:(index,fileId)=>{set(state=>({photos:state.photos.map(photo=>photo.index===index?{...photo,fileId}:photo)}));const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:current.photos,state:current.state,retakenIndices:current.retakenIndices});},
-  replacePhoto:(index,photo)=>{set(state=>{const existing=state.photos[index];if(existing)revokePhoto(existing);const next=[...state.photos];next[index]=photo;const nextRetaken=state.retakenIndices.includes(index)?state.retakenIndices:[...state.retakenIndices,index];return {photos:next,selectedPhotoId:photo.id,selectedReviewPhotoId:photo.id,retakeIndex:null,retakenIndices:nextRetaken};});const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:current.photos,state:current.state,retakenIndices:current.retakenIndices});},
-  removeLastPhoto:()=>{const photos=get().photos,last=photos.at(-1);if(last)revokePhoto(last);set({photos:photos.slice(0,-1),selectedPhotoId:photos.at(-2)?.id??null,selectedReviewPhotoId:photos.at(-2)?.id??null});const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:current.photos,state:current.state,retakenIndices:current.retakenIndices});},
-  clearPhotos:()=>{get().photos.forEach(revokePhoto);set({photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[]});const current=get();if(current.session&&current.layout)saveActive({session:current.session,layout:current.layout,photos:[],state:current.state,retakenIndices:[]});},
+  addPhoto:photo=>{set(state=>({photos:[...state.photos,photo],selectedPhotoId:photo.id,selectedReviewPhotoId:photo.id}));persist();},
+  attachFileId:(index,fileId)=>{set(state=>({photos:state.photos.map(photo=>photo.index===index?{...photo,fileId}:photo)}));persist();},
+  replacePhoto:(index,photo)=>{set(state=>{const existing=state.photos[index];if(existing)revokePhoto(existing);const next=[...state.photos];next[index]=photo;const nextRetaken=state.retakenIndices.includes(index)?state.retakenIndices:[...state.retakenIndices,index];return {photos:next,selectedPhotoId:photo.id,selectedReviewPhotoId:photo.id,retakeIndex:null,retakenIndices:nextRetaken};});persist();},
+  removeLastPhoto:()=>{const photos=get().photos,last=photos.at(-1);if(last)revokePhoto(last);set({photos:photos.slice(0,-1),selectedPhotoId:photos.at(-2)?.id??null,selectedReviewPhotoId:photos.at(-2)?.id??null});persist();},
+  clearPhotos:()=>{get().photos.forEach(revokePhoto);set({photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[]});persist();},
 
   selectPhoto:id=>set({selectedPhotoId:id}),
   setBusy:busy=>set({busy}),
   setError:error=>set({error}),
-  reset:()=>{if(typeof window!=='undefined'){clearTimeout(saveTimer);pendingState=undefined;localStorage.removeItem(ACTIVE_SESSION_KEY);}get().photos.forEach(revokePhoto);set({state:'IDLE',session:null,layout:null,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false,error:null,frameOverlay:null})}
-}));
+  reset:()=>{if(typeof window!=='undefined'){clearTimeout(saveTimer);pendingState=undefined;localStorage.removeItem(ACTIVE_SESSION_KEY);}get().photos.forEach(revokePhoto);set({state:'IDLE',session:null,layout:null,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false,error:null,frameOverlay:null,stickers:[],selectedStickerId:null,stickerHistory:[]})}
+  };
+});

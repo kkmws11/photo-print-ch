@@ -10,10 +10,11 @@ import { Review } from '../booth/Review';
 import { CanvasEditor } from '../editor/CanvasEditor';
 import { DownloadScreen } from '../booth/DownloadScreen';
 import { loadCatalog } from '../catalog';
+import type { PlacedSticker } from '../editor/stickers';
 
-type ActiveSession = { session: SessionDto; layout: LayoutDefinition; photos?: CapturedPhoto[]; state?: BoothState; retakenIndices?: number[] };
+type ActiveSession = { session: SessionDto; layout: LayoutDefinition; photos?: CapturedPhoto[]; state?: BoothState; retakenIndices?: number[]; stickers?: PlacedSticker[] };
 
-const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto, layout: LayoutDefinition, photos: CapturedPhoto[], state: BoothState, retakenIndices?: number[]) => void) => {
+const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto, layout: LayoutDefinition, photos: CapturedPhoto[], state: BoothState, retakenIndices?: number[], stickers?: PlacedSticker[]) => void) => {
   let session = value.session;
   try { session = await api.getSession(session.id, session.sessionToken ?? session.publicToken); } catch {/* Keep the local snapshot if the API is temporarily unavailable. */ }
 
@@ -58,7 +59,7 @@ const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto
         ? 'REVIEW'
         : 'SHOOTING';
 
-  hydrate(session, layout, photos, state, value.retakenIndices ?? []);
+  hydrate(session, layout, photos, state, value.retakenIndices ?? [], value.stickers);
 };
 
 export function BoothPage() {

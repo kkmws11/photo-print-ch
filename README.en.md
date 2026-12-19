@@ -13,7 +13,7 @@ The app runs on the organizer's machine, stores data in SQLite, and keeps photos
 - Generate a share page for guests via link or QR code, with download of all photos as a ZIP
 - Supports GIF and video files from the booth
 - A print-request queue for staff, plus an admin-protected settings page
-- Optional print requests and email delivery of share links
+- Optional print requests
 
 ## Requirements
 
@@ -55,7 +55,6 @@ Edit `.env` before letting guests use the booth:
 | `HOST`, `PORT` | Server bind address and port. Defaults to `0.0.0.0:3000` |
 | `TRUST_PROXY` | Set to `1` only when the app sits behind a trusted reverse proxy |
 | `TLS_CERT_PATH`, `TLS_KEY_PATH` | Certificate and private key for built-in HTTPS. Set both or neither |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Optional, for sending share links by email via Resend |
 
 Event defaults such as the event name, layouts, backgrounds, and retention period live in `config.json`, with further runtime settings on the `/settings` page.
 

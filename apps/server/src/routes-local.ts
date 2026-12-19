@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { requireSession } from './auth.js';
 import { config } from './config.js';
 import { db, getBoothConfig } from './db.js';
-import { maybeSendCompletionEmail } from './email.js';
 import { logger } from './logger.js';
 import { limitSessionStart, limitUpload } from './rate-limit.js';
 import { addFile, createSession, findFile, getSession as readSession, markSessionCompleted, setFinal, touchSession } from './sessions.js';
@@ -49,9 +48,6 @@ router.post('/session/:id/complete',requireSession,async(req,res)=>{
   const session=sessionForRequest(req,String(req.params.id)),allOriginals=session.files.filter(file=>file.type==='original'),originals=allOriginals.filter(file=>file.fileIndex<session.photoCount),finals=session.files.filter(file=>file.type==='final');if(originals.length!==session.photoCount)throw new HttpError(409,'ORIGINALS_INCOMPLETE',`Expected ${session.photoCount} original photos but received ${originals.length}.`);if(!finals.length)throw new HttpError(409,'FINAL_MISSING','The final photo has not been uploaded.');
   const extraOriginals=allOriginals.filter(file=>file.fileIndex>=session.photoCount);for(const file of extraOriginals){const row=findFile(file.id);if(row)await removeAsset(row);}if(extraOriginals.length)db.prepare(`DELETE FROM files WHERE session_id=? AND type='original' AND file_index>=?`).run(session.id,session.photoCount);
   db.prepare(`UPDATE sessions SET status='processing',updated_at=? WHERE id=?`).run(now(),session.id);markSessionCompleted(session.id);logger.info('Session completed by client',{sessionId:session.id});
-  // If the operator set a recipient, deliver the link without asking the guest
-  // for an address. Never block the response on an external mail request.
-  maybeSendCompletionEmail(session.publicToken,session.id);
   res.status(202).json(sessionForRequest(req,session.id));
 });
 export default router;
