@@ -190,7 +190,6 @@ export function DisplayPage() {
 
   const logos = useMemo(() => brandingLogoUrls(config?.branding), [config?.branding]);
   const brandText = useMemo(() => brandingText(config?.branding), [config?.branding]);
-  const eventName = config?.event.name ?? 'Photo Booth';
   const ads = useMemo(() => displayAdUrls(config?.displayAds), [config?.displayAds]);
   const adIntervalMs = displayAdIntervalSeconds(config?.displayAdInterval) * 1000;
   const [adIndex, setAdIndex] = useState(0);
@@ -275,19 +274,22 @@ export function DisplayPage() {
               draggable={false}
             />
           ))}
-          <div className="display-ads__caption">
-            {logos.length > 0 && (
-              <div className="display-ads__logos">
-                {logos.map((logo, index) => (
-                  <img key={`${index}-${logo.slice(0, 48)}`} src={logo} alt="" draggable={false} />
-                ))}
-              </div>
-            )}
-            <div className="display-ads__text">
-              {brandText && <span>{brandText}</span>}
-              <strong>{eventName}</strong>
+          {(logos.length > 0 || brandText) && (
+            <div className="display-ads__caption">
+              {logos.length > 0 && (
+                <div className="display-ads__logos">
+                  {logos.map((logo, index) => (
+                    <img key={`${index}-${logo.slice(0, 48)}`} src={logo} alt="" draggable={false} />
+                  ))}
+                </div>
+              )}
+              {brandText && (
+                <div className="display-ads__text">
+                  <strong>{brandText}</strong>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       ) : (
         <div className="display-idle">
@@ -298,8 +300,7 @@ export function DisplayPage() {
               ))}
             </div>
           )}
-          <h1>{eventName}</h1>
-          <p className="display-idle__sub">{brandText || 'PHOTO BOOTH'}</p>
+          {brandText && <h1>{brandText}</h1>}
         </div>
       )}
 

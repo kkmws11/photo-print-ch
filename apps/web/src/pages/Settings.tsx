@@ -976,7 +976,7 @@ export function Settings() {
                     ))
                   ) : (
                     <div className="settings-logo-placeholder" aria-hidden="true">
-                      <span>ยังไม่มีรูปโฆษณา — จะแสดงชื่องานแทน</span>
+                      <span>ยังไม่มีรูปโฆษณา — จะแสดงโลโก้/ตัวอักษรข้างโลโก้แทน</span>
                     </div>
                   )}
                 </div>
@@ -1013,7 +1013,7 @@ export function Settings() {
                 </div>
               </div>
               <small className="settings-hint">
-                แสดงเต็มจอบนหน้า /display ตอนจอว่าง — ถ้าไม่ใส่รูป จะดึงชื่องาน โลโก้ และตัวอักษรข้างโลโก้จากการตั้งค่าด้านบนมาแสดงแทน (อย่าลืมกดบันทึก)
+                แสดงเต็มจอบนหน้า /display ตอนจอว่าง — ถ้าไม่ใส่รูป จะแสดงโลโก้และตัวอักษรข้างโลโก้จากการตั้งค่าด้านบนแทน (ถ้าไม่มีตัวอักษรจะแสดงแค่โลโก้) อย่าลืมกดบันทึก
               </small>
               <div className="settings-inline-field">
                 <label className="settings-field-label" htmlFor="display-ad-interval-input">เวลาสลับรูปโฆษณา (วินาที)</label>
