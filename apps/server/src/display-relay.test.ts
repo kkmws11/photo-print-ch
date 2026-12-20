@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { attachDisplayRelay, FRAME_CAMERA, FRAME_EDIT, FRAME_RESULT_BASE, FRAME_REVIEW, type DisplayRelay } from './display-relay.js';
+import { attachDisplayRelay, FRAME_CAMERA, FRAME_EDIT, FRAME_REVIEW, type DisplayRelay } from './display-relay.js';
 
 interface RelayEvent {
   data: Buffer;
@@ -138,7 +138,7 @@ describe('display preview relay', () => {
     expect((await display.next()).data.equals(reviewFrame)).toBe(true);
   });
 
-  it('replays the result screen QR meta and its four background photos', async () => {
+  it('replays the result screen QR and video meta to a reconnecting display', async () => {
     const { base } = await startRelay();
     const controller = await openClient(`${base}?role=controller&code=8642`);
     await controller.nextJson();
@@ -147,10 +147,9 @@ describe('display preview relay', () => {
       type: 'meta',
       screen: 'result',
       countdown: null,
-      qrUrl: 'https://booth.example.com/p/abc'
+      qrUrl: 'https://booth.example.com/p/abc',
+      videoUrl: '/api/public/abc/file/video-1'
     }));
-    const resultFrames = [0, 1, 2, 3].map(index => Buffer.from([FRAME_RESULT_BASE + index, 0xff, 0xd8, index]));
-    for (const frame of resultFrames) controller.ws.send(frame);
 
     const display = await openClient(`${base}?role=display&code=8642`);
     expect(await display.nextJson()).toMatchObject({ type: 'hello', controllerOnline: true });
@@ -159,11 +158,9 @@ describe('display preview relay', () => {
       type: 'meta',
       screen: 'result',
       countdown: null,
-      qrUrl: 'https://booth.example.com/p/abc'
+      qrUrl: 'https://booth.example.com/p/abc',
+      videoUrl: '/api/public/abc/file/video-1'
     });
-    for (const frame of resultFrames) {
-      expect((await display.next()).data.equals(frame)).toBe(true);
-    }
   });
 
   it('replays the latest meta and matching frame to a newly connected display', async () => {
