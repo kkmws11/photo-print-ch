@@ -11,6 +11,7 @@ import { useBoothStore } from '../booth/store';
 import { BoothHeader, Btn, ErrorBanner, StatusChip } from '../booth/ui';
 import { BoothImageZoom } from '../booth/BoothImageZoom';
 import { CONFIRM_DIALOG_TEXT } from './confirmDialog';
+import { publishEditCanvas } from '../display/link';
 
 
 const recoverPhotos = async (session: SessionDto, current: CapturedPhoto[] = []): Promise<CapturedPhoto[]> => {
@@ -105,6 +106,7 @@ export function CanvasEditor() {
           target.width = working.width;
           target.height = working.height;
           target.getContext('2d')?.drawImage(working, 0, 0);
+          publishEditCanvas(target);
           setPreviewState('ready');
         })
         .catch(error => {

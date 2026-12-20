@@ -10,6 +10,18 @@ import { Review } from '../booth/Review';
 import { CanvasEditor } from '../editor/CanvasEditor';
 import { DownloadScreen } from '../booth/DownloadScreen';
 import { loadCatalog } from '../catalog';
+import { DisplayPairButton } from '../display/DisplayPairButton';
+import { restoreDisplayLink, setDisplayScreen, setReviewSlideshow, type DisplayScreen } from '../display/link';
+
+const EMPTY_PHOTOS: CapturedPhoto[] = [];
+
+const displayScreenFor = (state: BoothState): DisplayScreen => {
+  if (state === 'SHOOTING' || ['SETUP', 'CAMERA_READY', 'COUNTDOWN', 'CAPTURING', 'PROCESSING', 'LAYOUT_SELECTION', 'LIGHT_SELECTION', 'COUNTDOWN_SELECTION'].includes(state)) return 'camera';
+  if (state === 'EDIT' || state === 'EDITING' || state === 'COMPOSING') return 'edit';
+  if (state === 'REVIEW' || state === 'PHOTO_REVIEW') return 'review';
+  if (state === 'RESULT' || state === 'DOWNLOAD' || state === 'COMPLETED') return 'result';
+  return 'idle';
+};
 
 type ActiveSession = { session: SessionDto; layout: LayoutDefinition; photos?: CapturedPhoto[]; state?: BoothState; retakenIndices?: number[] };
 
@@ -63,6 +75,10 @@ const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto
 
 export function BoothPage() {
   const state = useBoothStore(s => s.state), error = useBoothStore(s => s.error), setError = useBoothStore(s => s.setError), configure = useBoothStore(s => s.configure), hydrate = useBoothStore(s => s.hydrate);
+  const reviewPhotos = useBoothStore(s => (s.state === 'REVIEW' || s.state === 'PHOTO_REVIEW') ? s.photos : EMPTY_PHOTOS);
+  useEffect(() => { restoreDisplayLink(); }, []);
+  useEffect(() => { setDisplayScreen(displayScreenFor(state)); }, [state]);
+  useEffect(() => { setReviewSlideshow(reviewPhotos.map(photo => photo.localUrl)); }, [reviewPhotos]);
   useEffect(() => {
     let active = true;
     void api.getConfig().then(value => { if (active) configure(value); }).catch(cause => setError(cause.message));
@@ -106,7 +122,7 @@ export function BoothPage() {
         : ['RESULT', 'DOWNLOAD'].includes(state) ? 'RESULT'
           : state;
 
-  return <div className="booth-root"><div className="booth-screen" key={screenKey}>{screen}</div><Toast message={error} onClose={() => setError(null)} /></div>;
+  return <div className="booth-root"><div className="booth-screen" key={screenKey}>{screen}</div><DisplayPairButton /><Toast message={error} onClose={() => setError(null)} /></div>;
 }
 
 function KioskHome() {

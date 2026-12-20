@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { closeDatabase } from './db.js';
+import { attachDisplayRelay } from './display-relay.js';
 import { logger } from './logger.js';
 import { startCleanup } from './cleanup.js';
 
@@ -21,9 +22,10 @@ const readTlsCredentials=()=>{try{return{cert:readFileSync(certPath!),key:readFi
 // Both branches must share one listen() path. The TLS branch used to build a
 // server and never listen, every handle was unref'd, so Node exited silently.
 const server=useTls?createHttpsServer(readTlsCredentials(),app):createHttpServer(app);
+const displayRelay=attachDisplayRelay(server);
 server.listen(config.PORT,config.HOST,()=>logger.info('Photo Booth server started',{url:config.publicShareUrl,scheme:useTls?'https':'http',mode:'local',host:config.HOST,port:config.PORT}));
 server.on('error',error=>{logger.error('Photo Booth server failed',{message:error.message});closeDatabase();process.exit(1);});
 startCleanup();
-const stop=()=>{logger.info('Photo Booth server stopping');server.close(()=>{closeDatabase();process.exit(0);});setTimeout(()=>{closeDatabase();process.exit(1);},5000).unref();};
+const stop=()=>{logger.info('Photo Booth server stopping');displayRelay.close();server.close(()=>{closeDatabase();process.exit(0);});setTimeout(()=>{closeDatabase();process.exit(1);},5000).unref();};
 process.on('SIGINT',stop);
 process.on('SIGTERM',stop);

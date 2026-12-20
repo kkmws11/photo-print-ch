@@ -6,6 +6,7 @@
 @import './styles-admin-login.css';
 @import './styles-settings.css';
 @import './styles-staff-print.css';
+@import './styles-display.css';
 
 @tailwind base;
 @tailwind components;

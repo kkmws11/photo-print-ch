@@ -37,7 +37,9 @@ export default defineConfig({
       // would build share/public URLs pointing at 127.0.0.1 instead of the host
       // the guest actually opened. Keep the original Host so URLs follow the
       // address used to reach the booth (LAN IP, domain, ...).
-      '/api': { target: 'http://127.0.0.1:3001', changeOrigin: false }
+      '/api': { target: 'http://127.0.0.1:3001', changeOrigin: false },
+      // Two-screen preview relay (controller iPad -> server -> display TV).
+      '/ws': { target: 'ws://127.0.0.1:3001', ws: true, changeOrigin: false }
     }
   },
   build: { outDir: 'dist', sourcemap: true }

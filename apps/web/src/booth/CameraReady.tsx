@@ -8,6 +8,7 @@ import { coverCrop, layoutCellAspect } from '../camera/crop';
 import * as api from '../api';
 import { useBoothStore } from './store';
 import { BoothHeader, Btn, ErrorBanner, Loader } from './ui';
+import { setCameraSource, setDisplayCountdown } from '../display/link';
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -59,6 +60,19 @@ export function CameraReady() {
   const [phase, setPhase] = useState<'idle' | 'countdown' | 'capturing' | 'saving'>('idle');
   const [count, setCount] = useState(0);
   const [recDebug, setRecDebug] = useState<{ mime: string | null; chunks: number; bytes: number; state: string | null } | null>(null);
+
+  // Expose the live preview canvas to the two-screen relay and mirror the
+  // countdown onto the preview display. Both clean up when leaving the camera.
+  useEffect(() => {
+    setCameraSource(livePreview.current);
+    return () => setCameraSource(null);
+  }, []);
+
+  useEffect(() => {
+    setDisplayCountdown(phase === 'countdown' && count > 0 ? count : null);
+  }, [phase, count]);
+
+  useEffect(() => () => setDisplayCountdown(null), []);
 
   useEffect(() => {
     // This screen is mounted for every camera state, including sessions that were
