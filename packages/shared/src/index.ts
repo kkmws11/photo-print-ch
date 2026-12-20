@@ -55,6 +55,8 @@ export interface BoothConfig {
   framesEnabled?: boolean;
   /** Logos for the booth header. Up to MAX_BRANDING_LOGOS, stored as data URLs. */
   branding?: BoothBranding;
+  /** Ad images for the idle /display screen, as /api/display-ads/<file> URLs. */
+  displayAds?: string[];
 }
 export type PrintJobStatus = 'pending_scan' | 'queued' | 'printing' | 'completed' | 'cancelled';
 
@@ -62,6 +64,27 @@ export type PrintJobStatus = 'pending_scan' | 'queued' | 'printing' | 'completed
 export const MAX_BRANDING_LOGOS = 3;
 /** Max characters for the single-line brand text shown next to the logo. */
 export const MAX_BRAND_TEXT = 40;
+
+/** The idle /display screen cycles through at most this many ad images. */
+export const MAX_DISPLAY_ADS = 6;
+/** Only files uploaded through the display-ad endpoint may be shown. */
+export const DISPLAY_AD_URL_PATTERN = /^\/api\/display-ads\/[a-f0-9-]{36}\.(?:png|jpe?g|webp)$/i;
+
+/** Sanitised, de-duplicated list of idle-screen ad URLs. */
+export const displayAdUrls = (raw?: string[] | null): string[] => {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const value of raw) {
+    if (typeof value !== 'string') continue;
+    const url = value.trim();
+    if (!DISPLAY_AD_URL_PATTERN.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push(url);
+    if (out.length >= MAX_DISPLAY_ADS) break;
+  }
+  return out;
+};
 
 export interface BoothBranding {
   /** @deprecated Legacy single logo (pre-multi-logo). Normalised to `logoUrls` on read/save. */

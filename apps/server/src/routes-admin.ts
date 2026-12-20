@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireLocalAdmin, requireLocalBrowser } from './auth.js';
-import { EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, brandingLogoUrls, brandingText } from '@photo-booth/shared';
+import { DISPLAY_AD_URL_PATTERN, EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, MAX_DISPLAY_ADS, brandingLogoUrls, brandingText, displayAdUrls } from '@photo-booth/shared';
 import { config } from './config.js';
 import { db, getBoothConfig } from './db.js';
 import { logger } from './logger.js';
@@ -31,7 +31,10 @@ const settingsSchema = z.object({
       z.string().max(180_000).regex(/^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i, 'โลโก้ต้องเป็นรูปภาพ PNG, WebP หรือ JPEG')
     ).max(MAX_BRANDING_LOGOS, 'ใส่โลโก้ได้สูงสุด 3 รูป').optional(),
     brandText: z.string().trim().max(MAX_BRAND_TEXT, 'ข้อความข้างโลโก้ยาวเกิน 40 ตัวอักษร').optional()
-  }).optional()
+  }).optional(),
+  displayAds: z.array(
+    z.string().regex(DISPLAY_AD_URL_PATTERN, 'รูปโฆษณาไม่ถูกต้อง')
+  ).max(MAX_DISPLAY_ADS, `ใส่รูปโฆษณาได้สูงสุด ${MAX_DISPLAY_ADS} รูป`).optional()
 });
 /**
  * Settings the booth no longer has. A booth set up before the sticker tool was
@@ -123,7 +126,7 @@ router.get('/stats',requireLocalAdmin,async(_req,res)=>{
 router.post('/stats/reset',requireLocalAdmin,(_req,res)=>{const stamp=now();db.prepare('INSERT INTO stats_baseline (id,reset_at) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET reset_at=excluded.reset_at').run(stamp);logger.info('Statistics reset',{resetAt:stamp});res.json({resetAt:stamp});});
 router.get('/sessions',requireLocalAdmin,(req,res)=>{const limit=Math.min(200,Math.max(1,Number(req.query.limit)||50));const rows=db.prepare('SELECT id,status,layout_id,photo_count,created_at,completed_at,remote_sync_status FROM sessions ORDER BY created_at DESC LIMIT ?').all(limit) as Array<{id:string;status:string;layout_id:string;photo_count:number;created_at:string;completed_at:string|null;remote_sync_status:string}>;res.json(rows.map(row=>({id:row.id,status:row.status,layoutId:row.layout_id,photoCount:row.photo_count,createdAt:row.created_at,completedAt:row.completed_at,remoteSyncStatus:row.remote_sync_status})));});
 router.get('/settings',requireLocalAdmin,(_req,res)=>{res.json(getBoothConfig());});
-router.put('/settings',requireLocalAdmin,(req,res)=>{const parsed=settingsSchema.parse(req.body);const brandingInput=parsed.branding!==undefined?{...(brandingText(parsed.branding)?{brandText:brandingText(parsed.branding)}:{}),logoUrls:brandingLogoUrls(parsed.branding)}:undefined;const input=parsed.branding!==undefined?{...parsed,branding:brandingInput}:parsed,stamp=now(),replace=db.transaction(()=>{const put=db.prepare('INSERT INTO settings (key,value_json,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at');for(const [key,value] of Object.entries(input))put.run(key,JSON.stringify(value),stamp);const drop=db.prepare('DELETE FROM settings WHERE key=?');for(const key of obsoleteSettingKeys)drop.run(key);db.prepare('INSERT OR IGNORE INTO events (id,name,settings_json,created_at) VALUES (?,?,?,?)').run(input.event.id,input.event.name,JSON.stringify(input),stamp);db.prepare('UPDATE events SET name=?,settings_json=? WHERE id=?').run(input.event.name,JSON.stringify(input),input.event.id);});replace();logger.info('Settings updated',{eventId:input.event.id});res.json(input);});
+router.put('/settings',requireLocalAdmin,(req,res)=>{const parsed=settingsSchema.parse(req.body);const brandingInput=parsed.branding!==undefined?{...(brandingText(parsed.branding)?{brandText:brandingText(parsed.branding)}:{}),logoUrls:brandingLogoUrls(parsed.branding)}:undefined;const displayAdsInput=parsed.displayAds!==undefined?displayAdUrls(parsed.displayAds):undefined;const input={...parsed,...(parsed.branding!==undefined?{branding:brandingInput}:{}),...(displayAdsInput!==undefined?{displayAds:displayAdsInput}:{})},stamp=now(),replace=db.transaction(()=>{const put=db.prepare('INSERT INTO settings (key,value_json,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at');for(const [key,value] of Object.entries(input))put.run(key,JSON.stringify(value),stamp);const drop=db.prepare('DELETE FROM settings WHERE key=?');for(const key of obsoleteSettingKeys)drop.run(key);db.prepare('INSERT OR IGNORE INTO events (id,name,settings_json,created_at) VALUES (?,?,?,?)').run(input.event.id,input.event.name,JSON.stringify(input),stamp);db.prepare('UPDATE events SET name=?,settings_json=? WHERE id=?').run(input.event.name,JSON.stringify(input),input.event.id);});replace();logger.info('Settings updated',{eventId:input.event.id});res.json(input);});
 
 router.post('/booth/heartbeat',requireLocalBrowser,(req,res)=>{const input=z.object({cameraStatus:z.enum(['ready','loading','error','denied','disconnected','unknown']),boothStatus:z.enum(['ready','offline','session'])}).parse(req.body);db.prepare('UPDATE booth_status SET camera_status=?,booth_status=?,last_heartbeat_at=?,updated_at=? WHERE id=1').run(input.cameraStatus,input.boothStatus,now(),now());res.status(204).end();});
 router.get('/storage',requireLocalAdmin,async(_req,res)=>{const usedBytes=await storageBytes();res.json({driver:'filesystem',usedBytes,capacityBytes:1024**4,available:true,storage:{online:true,driver:'filesystem',path:config.storageRoot}});});

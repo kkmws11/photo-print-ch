@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { BoothConfig, LayoutDefinition } from '@photo-booth/shared';
-import { EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, brandingLogoUrls } from '@photo-booth/shared';
+import { DISPLAY_AD_URL_PATTERN, EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, MAX_DISPLAY_ADS, brandingLogoUrls, displayAdUrls } from '@photo-booth/shared';
 import { Link } from 'react-router-dom';
 import * as api from '../api';
 import type { BoothStats } from '../api';
@@ -97,6 +97,39 @@ const resizeLogoToDataUrl = async (file: File): Promise<string> => {
   }
 };
 
+const MAX_DISPLAY_AD_DATA_URL_LENGTH = 2_000_000;
+
+const resizeDisplayAdToDataUrl = async (file: File): Promise<string> => {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    throw new Error('กรุณาใช้ไฟล์รูปโฆษณาแบบ PNG, WebP หรือ JPEG เท่านั้น');
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error('ไฟล์รูปโฆษณาใหญ่เกินไป (สูงสุด 12 MB)');
+  }
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const maxSide of [1920, 1600, 1280, 1024, 768]) {
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('เบราว์เซอร์นี้ไม่สามารถย่อขนาดรูปโฆษณาได้');
+      context.clearRect(0, 0, width, height);
+      context.drawImage(bitmap, 0, 0, width, height);
+
+      const dataUrl = canvas.toDataURL('image/webp', 0.85);
+      if (dataUrl.length <= MAX_DISPLAY_AD_DATA_URL_LENGTH) return dataUrl;
+    }
+    throw new Error('ลดขนาดรูปโฆษณาไม่ได้ กรุณาใช้ไฟล์ที่เล็กลง');
+  } finally {
+    bitmap.close();
+  }
+};
+
 export function Settings() {
   const [config, setConfig] = useState<BoothConfig | null>(null);
   const [key, setKey] = useState(() => sessionStorage.getItem('pb-admin-key') ?? '');
@@ -105,6 +138,8 @@ export function Settings() {
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [layouts, setLayouts] = useState<LayoutDefinition[]>([]);
+  const [uploadingAd, setUploadingAd] = useState(false);
+  const removedAdUrls = useRef<string[]>([]);
 
   // Camera preview & hardware state
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -349,6 +384,54 @@ export function Settings() {
 
   const removeLogoAt = (index: number) => patchBrandingLogos(current => current.filter((_logo, i) => i !== index));
 
+  const displayAds = displayAdUrls(config?.displayAds);
+
+  const patchDisplayAds = (update: (ads: string[]) => string[]) => {
+    setDirty(true);
+    setConfig(current => current
+      ? { ...current, displayAds: update(displayAdUrls(current.displayAds)) }
+      : current);
+  };
+
+  const handleAdUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    if (displayAds.length >= MAX_DISPLAY_ADS) {
+      setError(`ใส่รูปโฆษณาได้สูงสุด ${MAX_DISPLAY_ADS} รูป ลบรูปเดิมก่อนถ้าต้องการเปลี่ยน`);
+      return;
+    }
+    if (!key.trim()) {
+      setError('ต้องใส่รหัสผู้ดูแลก่อนอัปโหลดรูปโฆษณา');
+      return;
+    }
+
+    setError(null);
+    setUploadingAd(true);
+    try {
+      const dataUrl = await resizeDisplayAdToDataUrl(file);
+      const result = await api.adminUploadDisplayAd(key.trim(), dataUrl);
+      if (!DISPLAY_AD_URL_PATTERN.test(result.url)) {
+        throw new Error('เซิร์ฟเวอร์คืนที่อยู่รูปโฆษณาไม่ถูกต้อง');
+      }
+      patchDisplayAds(current => [...current, result.url].slice(0, MAX_DISPLAY_ADS));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'ไม่สามารถอัปโหลดรูปโฆษณาได้');
+    } finally {
+      setUploadingAd(false);
+    }
+  };
+
+  const removeAdAt = (index: number) => {
+    const url = displayAds[index];
+    if (url && !removedAdUrls.current.includes(url)) {
+      removedAdUrls.current = [...removedAdUrls.current, url];
+    }
+    patchDisplayAds(current => current.filter((_ad, i) => i !== index));
+  };
+
   const loadStats = async (adminKey: string) => {
     try {
       const data = await api.getStats(adminKey);
@@ -419,6 +502,7 @@ export function Settings() {
       .getSettings(key.trim())
       .then(value => {
         setConfig(value);
+        removedAdUrls.current = [];
         setDirty(false);
         sessionStorage.setItem('pb-admin-key', key.trim());
         void loadStats(key.trim());
@@ -522,6 +606,11 @@ export function Settings() {
     try {
       const updated = await api.saveSettings(key, config);
       setConfig(updated);
+      const removedAds = removedAdUrls.current;
+      removedAdUrls.current = [];
+      for (const url of removedAds) {
+        await api.adminDeleteDisplayAd(key, url).catch(() => undefined);
+      }
       setSaved(true);
       setDirty(false);
       setTimeout(() => setSaved(false), 2500);
@@ -860,6 +949,71 @@ export function Settings() {
               />
               <small className="settings-hint">
                 แสดงข้างโลโก้ในหน้าตู้และหน้าแชร์ภาพ (ไม่เกิน {MAX_BRAND_TEXT} ตัวอักษร)
+              </small>
+            </div>
+
+            {/* Idle display ad images */}
+            <div className="settings-field">
+              <label className="settings-field-label">รูปโฆษณาจอว่าง /display (สูงสุด {MAX_DISPLAY_ADS} รูป)</label>
+              <div className="settings-logo-uploader">
+                <div className="settings-logo-preview" aria-label="ตัวอย่างรูปโฆษณา">
+                  {displayAds.length > 0 ? (
+                    displayAds.map((ad, index) => (
+                      <figure className="settings-logo-thumb settings-ad-thumb" key={ad}>
+                        <span className="settings-logo-thumb-clip">
+                          <img src={ad} alt={`รูปโฆษณา ${index + 1}`} />
+                        </span>
+                        <button
+                          type="button"
+                          className="settings-logo-remove-one"
+                          onClick={() => removeAdAt(index)}
+                          aria-label={`ลบรูปโฆษณา ${index + 1}`}
+                          title="ลบรูปโฆษณานี้"
+                        >
+                          ✕
+                        </button>
+                      </figure>
+                    ))
+                  ) : (
+                    <div className="settings-logo-placeholder" aria-hidden="true">
+                      <span>ยังไม่มีรูปโฆษณา — จะแสดงชื่องานแทน</span>
+                    </div>
+                  )}
+                </div>
+                <div className="settings-logo-actions">
+                  {displayAds.length < MAX_DISPLAY_ADS && (
+                    <label className="pb-btn pb-btn--secondary pb-btn--sm settings-logo-upload-button">
+                      {uploadingAd
+                        ? 'กำลังอัปโหลด…'
+                        : displayAds.length === 0
+                          ? '+ อัปโหลดรูปโฆษณา'
+                          : `+ เพิ่มรูปโฆษณา (${displayAds.length}/${MAX_DISPLAY_ADS})`}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        disabled={uploadingAd}
+                        onChange={event => void handleAdUpload(event)}
+                      />
+                    </label>
+                  )}
+                  {displayAds.length > 0 && (
+                    <button
+                      type="button"
+                      className="pb-btn pb-btn--ghost pb-btn--sm settings-logo-remove"
+                      onClick={() => {
+                        for (const url of displayAds) {
+                          if (!removedAdUrls.current.includes(url)) removedAdUrls.current = [...removedAdUrls.current, url];
+                        }
+                        patchDisplayAds(() => []);
+                      }}
+                    >
+                      ลบรูปโฆษณาทั้งหมด
+                    </button>
+                  )}
+                </div>
+              </div>
+              <small className="settings-hint">
+                แสดงเต็มจอบนหน้า /display ตอนจอว่าง สลับรูปทุก 6 วินาที — ถ้าไม่ใส่รูป จะดึงชื่องาน โลโก้ และตัวอักษรข้างโลโก้จากการตั้งค่าด้านบนมาแสดงแทน (อย่าลืมกดบันทึก)
               </small>
             </div>
 

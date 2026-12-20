@@ -556,6 +556,16 @@ body:has(.settings-page-wrap),
   object-fit: contain;
 }
 
+.settings-ad-thumb {
+  width: 96px;
+  height: 58px;
+}
+
+.settings-ad-thumb .settings-logo-thumb-clip img {
+  object-fit: cover;
+  background: #000;
+}
+
 .settings-logo-remove-one {
   position: absolute;
   top: -6px;

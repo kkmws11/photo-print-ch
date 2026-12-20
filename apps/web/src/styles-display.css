@@ -383,6 +383,73 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* idle ad slideshow */
+
+.display-ads {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+
+.display-ads__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.display-ads__image.is-active {
+  opacity: 1;
+}
+
+.display-ads__caption {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(70vw, 720px);
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(6, 6, 9, 0.78), rgba(6, 6, 9, 0.35));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.display-ads__logos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.display-ads__logos img {
+  max-height: 36px;
+  max-width: 110px;
+  object-fit: contain;
+}
+
+.display-ads__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.display-ads__text span {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.display-ads__text strong {
+  font-size: clamp(14px, 1.4vw, 20px);
+  font-weight: 700;
+  color: #fff;
+}
+
 /* pairing view on the display */
 
 .display-pair {

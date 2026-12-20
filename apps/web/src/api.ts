@@ -30,6 +30,9 @@ export const adminListFrames=(key:string)=>request<{frames:FrameOverlayDto[]}>('
 export const adminCreateFrame=(key:string,input:{name:string;image:string;cells:FrameCell[]})=>request<{frame:FrameOverlayDto}>('/admin/frames',{method:'POST',headers:{'x-local-admin-key':key,'content-type':'application/json'},body:JSON.stringify(input)});
 export const adminUpdateFrame=(key:string,id:string,patch:{name?:string;cells?:FrameCell[];enabled?:boolean;sort?:number})=>request<{frame:FrameOverlayDto}>(`/admin/frames/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'x-local-admin-key':key,'content-type':'application/json'},body:JSON.stringify(patch)});
 export const adminDeleteFrame=(key:string,id:string)=>request<{ok:boolean}>(`/admin/frames/${encodeURIComponent(id)}`,{method:'DELETE',headers:{'x-local-admin-key':key}});
+/** Upload one idle-screen ad image; returns the public URL to store in config.displayAds. */
+export const adminUploadDisplayAd=(key:string,image:string)=>request<{url:string}>('/admin/display-ads',{method:'POST',headers:{'x-local-admin-key':key,'content-type':'application/json'},body:JSON.stringify({image})});
+export const adminDeleteDisplayAd=(key:string,url:string)=>request<{ok:boolean}>(`/admin/display-ads/${encodeURIComponent(url.split('/').pop() ?? '')}`,{method:'DELETE',headers:{'x-local-admin-key':key}});
 export const createSession=(layout:LayoutDefinition,countdown:number,backgroundColor:string,lightingColor:string,mirror:boolean)=>request<SessionDto>('/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({layoutId:layout.id,layout,photoCount:layout.photoCount,countdown,backgroundColor,lightingColor,mirror})});
 const sessionHeaders=(session:SessionDto)=>({'x-session-token':session.sessionToken??session.publicToken});
 export const getSession=async(id:string,token:string)=>request<SessionDto>(`/session/${encodeURIComponent(id)}`,{headers:{'x-session-token':token}});

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BoothConfig } from '@photo-booth/shared';
-import { brandingLogoUrls, brandingText } from '@photo-booth/shared';
+import { brandingLogoUrls, brandingText, displayAdUrls } from '@photo-booth/shared';
 import * as api from '../api';
 import { FRAME_CAMERA, FRAME_EDIT, FRAME_REVIEW, isValidDisplayCode } from '../display/link';
 import type { DisplayScreen } from '../display/link';
 
 const CODE_KEY = 'pb:display-screen-code';
+const AD_SLIDE_INTERVAL_MS = 6000;
 
 const generateCode = () => {
   const values = new Uint32Array(1);
@@ -191,6 +192,17 @@ export function DisplayPage() {
   const logos = useMemo(() => brandingLogoUrls(config?.branding), [config?.branding]);
   const brandText = useMemo(() => brandingText(config?.branding), [config?.branding]);
   const eventName = config?.event.name ?? 'Photo Booth';
+  const ads = useMemo(() => displayAdUrls(config?.displayAds), [config?.displayAds]);
+  const [adIndex, setAdIndex] = useState(0);
+
+  useEffect(() => {
+    setAdIndex(0);
+    if (ads.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setAdIndex(current => (current + 1) % ads.length);
+    }, AD_SLIDE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [ads]);
 
   const regenerate = () => {
     let next = generateCode();
@@ -250,6 +262,32 @@ export function DisplayPage() {
           <span className="display-wait__spinner" aria-hidden="true" />
           <span>กำลังรอภาพ…</span>
           <small className="display-wait__hint">ตรวจสอบว่า iPad เปิดหน้า /booth อยู่ และเชื่อมต่อจอพรีวิวแล้ว</small>
+        </div>
+      ) : ads.length > 0 ? (
+        <div className="display-ads" aria-label="โฆษณา">
+          {ads.map((url, index) => (
+            <img
+              key={url}
+              className={`display-ads__image${index === adIndex % ads.length ? ' is-active' : ''}`}
+              src={url}
+              alt=""
+              aria-hidden={index !== adIndex % ads.length}
+              draggable={false}
+            />
+          ))}
+          <div className="display-ads__caption">
+            {logos.length > 0 && (
+              <div className="display-ads__logos">
+                {logos.map((logo, index) => (
+                  <img key={`${index}-${logo.slice(0, 48)}`} src={logo} alt="" draggable={false} />
+                ))}
+              </div>
+            )}
+            <div className="display-ads__text">
+              {brandText && <span>{brandText}</span>}
+              <strong>{eventName}</strong>
+            </div>
+          </div>
         </div>
       ) : (
         <div className="display-idle">
