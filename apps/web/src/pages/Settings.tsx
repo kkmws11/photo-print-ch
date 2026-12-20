@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { BoothConfig, LayoutDefinition } from '@photo-booth/shared';
-import { DISPLAY_AD_URL_PATTERN, EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, MAX_DISPLAY_ADS, brandingLogoUrls, displayAdUrls } from '@photo-booth/shared';
+import { DISPLAY_AD_URL_PATTERN, EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, MAX_DISPLAY_ADS, MAX_DISPLAY_AD_INTERVAL, MIN_DISPLAY_AD_INTERVAL, brandingLogoUrls, displayAdIntervalSeconds, displayAdUrls } from '@photo-booth/shared';
 import { Link } from 'react-router-dom';
 import * as api from '../api';
 import type { BoothStats } from '../api';
@@ -1013,8 +1013,29 @@ export function Settings() {
                 </div>
               </div>
               <small className="settings-hint">
-                แสดงเต็มจอบนหน้า /display ตอนจอว่าง สลับรูปทุก 6 วินาที — ถ้าไม่ใส่รูป จะดึงชื่องาน โลโก้ และตัวอักษรข้างโลโก้จากการตั้งค่าด้านบนมาแสดงแทน (อย่าลืมกดบันทึก)
+                แสดงเต็มจอบนหน้า /display ตอนจอว่าง — ถ้าไม่ใส่รูป จะดึงชื่องาน โลโก้ และตัวอักษรข้างโลโก้จากการตั้งค่าด้านบนมาแสดงแทน (อย่าลืมกดบันทึก)
               </small>
+              <div className="settings-inline-field">
+                <label className="settings-field-label" htmlFor="display-ad-interval-input">เวลาสลับรูปโฆษณา (วินาที)</label>
+                <input
+                  id="display-ad-interval-input"
+                  type="number"
+                  className="settings-input settings-input--narrow"
+                  min={MIN_DISPLAY_AD_INTERVAL}
+                  max={MAX_DISPLAY_AD_INTERVAL}
+                  step={1}
+                  value={displayAdIntervalSeconds(config?.displayAdInterval)}
+                  onChange={event => {
+                    const value = Number(event.currentTarget.value);
+                    if (Number.isFinite(value)) {
+                      patch('displayAdInterval', Math.min(MAX_DISPLAY_AD_INTERVAL, Math.max(MIN_DISPLAY_AD_INTERVAL, Math.round(value))));
+                    }
+                  }}
+                />
+                <small className="settings-hint">
+                  กำหนดได้ {MIN_DISPLAY_AD_INTERVAL}–{MAX_DISPLAY_AD_INTERVAL} วินาที (ค่าเริ่มต้น 6 วินาที)
+                </small>
+              </div>
             </div>
 
             {/* Countdown Presets */}

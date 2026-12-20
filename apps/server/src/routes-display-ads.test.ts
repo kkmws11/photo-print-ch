@@ -74,4 +74,32 @@ describe('Idle display ad images', () => {
       }
     }
   });
+
+  it('saves the ad rotation interval and rejects out-of-range values', async () => {
+    const previousInterval = db
+      .prepare("SELECT value_json FROM settings WHERE key='displayAdInterval'")
+      .get() as { value_json: string } | undefined;
+    try {
+      const current = getBoothConfig();
+      const save = await request(app).put('/api/settings').set(admin).send({ ...current, displayAdInterval: 12 });
+      expect(save.status).toBe(200);
+      expect(save.body.displayAdInterval).toBe(12);
+
+      const read = await request(app).get('/api/config');
+      expect(read.status).toBe(200);
+      expect(read.body.displayAdInterval).toBe(12);
+
+      const tooFast = await request(app).put('/api/settings').set(admin).send({ ...current, displayAdInterval: 0 });
+      expect(tooFast.status).toBe(400);
+      const tooSlow = await request(app).put('/api/settings').set(admin).send({ ...current, displayAdInterval: 121 });
+      expect(tooSlow.status).toBe(400);
+    } finally {
+      if (previousInterval) {
+        db.prepare('UPDATE settings SET value_json=?, updated_at=? WHERE key=?')
+          .run(previousInterval.value_json, new Date().toISOString(), 'displayAdInterval');
+      } else {
+        db.prepare("DELETE FROM settings WHERE key='displayAdInterval'").run();
+      }
+    }
+  });
 });

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BoothConfig } from '@photo-booth/shared';
-import { brandingLogoUrls, brandingText, displayAdUrls } from '@photo-booth/shared';
+import { brandingLogoUrls, brandingText, displayAdIntervalSeconds, displayAdUrls } from '@photo-booth/shared';
 import * as api from '../api';
 import { FRAME_CAMERA, FRAME_EDIT, FRAME_REVIEW, isValidDisplayCode } from '../display/link';
 import type { DisplayScreen } from '../display/link';
 
 const CODE_KEY = 'pb:display-screen-code';
-const AD_SLIDE_INTERVAL_MS = 6000;
 
 const generateCode = () => {
   const values = new Uint32Array(1);
@@ -193,6 +192,7 @@ export function DisplayPage() {
   const brandText = useMemo(() => brandingText(config?.branding), [config?.branding]);
   const eventName = config?.event.name ?? 'Photo Booth';
   const ads = useMemo(() => displayAdUrls(config?.displayAds), [config?.displayAds]);
+  const adIntervalMs = displayAdIntervalSeconds(config?.displayAdInterval) * 1000;
   const [adIndex, setAdIndex] = useState(0);
 
   useEffect(() => {
@@ -200,9 +200,9 @@ export function DisplayPage() {
     if (ads.length <= 1) return;
     const timer = window.setInterval(() => {
       setAdIndex(current => (current + 1) % ads.length);
-    }, AD_SLIDE_INTERVAL_MS);
+    }, adIntervalMs);
     return () => window.clearInterval(timer);
-  }, [ads]);
+  }, [ads, adIntervalMs]);
 
   const regenerate = () => {
     let next = generateCode();
@@ -298,9 +298,8 @@ export function DisplayPage() {
               ))}
             </div>
           )}
-          {brandText && <p className="display-idle__brand">{brandText}</p>}
           <h1>{eventName}</h1>
-          <p className="display-idle__sub">PHOTO BOOTH</p>
+          <p className="display-idle__sub">{brandText || 'PHOTO BOOTH'}</p>
         </div>
       )}
 

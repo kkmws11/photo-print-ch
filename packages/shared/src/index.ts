@@ -57,6 +57,8 @@ export interface BoothConfig {
   branding?: BoothBranding;
   /** Ad images for the idle /display screen, as /api/display-ads/<file> URLs. */
   displayAds?: string[];
+  /** How long each idle /display ad stays on screen, in seconds. */
+  displayAdInterval?: number;
 }
 export type PrintJobStatus = 'pending_scan' | 'queued' | 'printing' | 'completed' | 'cancelled';
 
@@ -67,6 +69,18 @@ export const MAX_BRAND_TEXT = 40;
 
 /** The idle /display screen cycles through at most this many ad images. */
 export const MAX_DISPLAY_ADS = 6;
+export const MIN_DISPLAY_AD_INTERVAL = 1;
+export const MAX_DISPLAY_AD_INTERVAL = 120;
+export const DEFAULT_DISPLAY_AD_INTERVAL = 6;
+
+/** Clamped slide duration (seconds) for the idle /display ad slideshow. */
+export const displayAdIntervalSeconds = (value?: number): number => {
+  const seconds = typeof value === 'number' && Number.isFinite(value)
+    ? Math.round(value)
+    : DEFAULT_DISPLAY_AD_INTERVAL;
+  return Math.min(MAX_DISPLAY_AD_INTERVAL, Math.max(MIN_DISPLAY_AD_INTERVAL, seconds));
+};
+
 /** Only files uploaded through the display-ad endpoint may be shown. */
 export const DISPLAY_AD_URL_PATTERN = /^\/api\/display-ads\/[a-f0-9-]{36}\.(?:png|jpe?g|webp)$/i;
 

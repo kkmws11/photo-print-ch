@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireLocalAdmin, requireLocalBrowser } from './auth.js';
-import { DISPLAY_AD_URL_PATTERN, EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, MAX_DISPLAY_ADS, brandingLogoUrls, brandingText, displayAdUrls } from '@photo-booth/shared';
+import { DISPLAY_AD_URL_PATTERN, EVENT_ID_ERROR, EVENT_ID_PATTERN, MAX_COUNTDOWN_PRESETS, MAX_BRANDING_LOGOS, MAX_BRAND_TEXT, MAX_DISPLAY_ADS, MAX_DISPLAY_AD_INTERVAL, MIN_DISPLAY_AD_INTERVAL, brandingLogoUrls, brandingText, displayAdUrls } from '@photo-booth/shared';
 import { config } from './config.js';
 import { db, getBoothConfig } from './db.js';
 import { logger } from './logger.js';
@@ -34,7 +34,8 @@ const settingsSchema = z.object({
   }).optional(),
   displayAds: z.array(
     z.string().regex(DISPLAY_AD_URL_PATTERN, 'รูปโฆษณาไม่ถูกต้อง')
-  ).max(MAX_DISPLAY_ADS, `ใส่รูปโฆษณาได้สูงสุด ${MAX_DISPLAY_ADS} รูป`).optional()
+  ).max(MAX_DISPLAY_ADS, `ใส่รูปโฆษณาได้สูงสุด ${MAX_DISPLAY_ADS} รูป`).optional(),
+  displayAdInterval: z.number().int().min(MIN_DISPLAY_AD_INTERVAL).max(MAX_DISPLAY_AD_INTERVAL).optional()
 });
 /**
  * Settings the booth no longer has. A booth set up before the sticker tool was
