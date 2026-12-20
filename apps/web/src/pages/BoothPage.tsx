@@ -11,7 +11,7 @@ import { CanvasEditor } from '../editor/CanvasEditor';
 import { DownloadScreen } from '../booth/DownloadScreen';
 import { loadCatalog } from '../catalog';
 import { DisplayPairButton } from '../display/DisplayPairButton';
-import { restoreDisplayLink, setDisplayScreen, setResultQr, setResultVideo, setReviewSlideshow, type DisplayScreen } from '../display/link';
+import { restoreDisplayLink, setDisplayScreen, setResultQr, setResultPhotos, setReviewSlideshow, type DisplayScreen } from '../display/link';
 import { buildShareUrl } from '../booth/shareUrl';
 import type { PlacedSticker } from '../editor/stickers';
 
@@ -85,9 +85,9 @@ export function BoothPage() {
   useEffect(() => {
     const isResult = state === 'RESULT' || state === 'DOWNLOAD' || state === 'COMPLETED';
     const token = session?.publicToken ?? '';
-    const video = session?.files.find(file => file.type === 'video');
+    const photos = session?.files.filter(file => file.type === 'original').sort((a, b) => a.fileIndex - b.fileIndex) ?? [];
     setResultQr(isResult && token ? buildShareUrl(session?.publicUrl, token, window.location.origin) : null);
-    setResultVideo(isResult && token && video ? api.publicFileUrl(token, video.id) : null);
+    setResultPhotos(isResult && token ? photos.slice(0, 4).map(file => api.publicFileUrl(token, file.id)) : []);
   }, [state, session?.publicToken, session?.publicUrl, session?.files]);
   useEffect(() => {
     let active = true;

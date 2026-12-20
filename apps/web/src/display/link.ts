@@ -47,7 +47,7 @@ let desiredCode: string | null = null;
 let screen: DisplayScreen = 'idle';
 let countdown: number | null = null;
 let resultQrUrl: string | null = null;
-let resultVideoUrl: string | null = null;
+let resultPhotoUrls: string[] = [];
 
 // Live camera frames
 let cameraSource: HTMLCanvasElement | null = null;
@@ -99,7 +99,7 @@ const metaPayload = () => ({
   screen,
   countdown,
   ...(screen === 'result' && resultQrUrl ? { qrUrl: resultQrUrl } : {}),
-  ...(screen === 'result' && resultVideoUrl ? { videoUrl: resultVideoUrl } : {})
+  ...(screen === 'result' && resultPhotoUrls.length ? { photoUrls: resultPhotoUrls } : {})
 });
 
 const sendMeta = () => {
@@ -302,10 +302,10 @@ export function setResultQr(url: string | null) {
   if (screen === 'result') sendMeta();
 }
 
-/** Timelapse video shown behind the QR on the display result screen. */
-export function setResultVideo(url: string | null) {
-  if (resultVideoUrl === url) return;
-  resultVideoUrl = url;
+/** Photos shown behind the QR on the display result screen. */
+export function setResultPhotos(urls: string[]) {
+  if (resultPhotoUrls.length === urls.length && resultPhotoUrls.every((url, index) => url === urls[index])) return;
+  resultPhotoUrls = urls;
   if (screen === 'result') sendMeta();
 }
 
@@ -325,7 +325,7 @@ function disconnectInternal() {
   desiredCode = null;
   countdown = null;
   resultQrUrl = null;
-  resultVideoUrl = null;
+  resultPhotoUrls = [];
   lastEditFrame = null;
   editToken += 1;
   lastReviewFrame = null;
@@ -411,7 +411,7 @@ export function __resetDisplayLinkForTests() {
   frameCanvas = null;
   screen = 'idle';
   resultQrUrl = null;
-  resultVideoUrl = null;
+  resultPhotoUrls = [];
   if (cameraTimer !== undefined) {
     clearInterval(cameraTimer);
     cameraTimer = undefined;

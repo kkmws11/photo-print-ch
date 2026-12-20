@@ -39,7 +39,7 @@ export function DisplayPage() {
   const [frame, setFrame] = useState<FrameState | null>(null);
   const [config, setConfig] = useState<BoothConfig | null>(null);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
 
   const frameUrlRef = useRef<string | null>(null);
   const frameSeq = useRef(0);
@@ -106,7 +106,7 @@ export function DisplayPage() {
     setScreen('idle');
     setCountdown(null);
     setQrUrl(null);
-    setVideoUrl(null);
+    setPhotoUrls([]);
     setControllerOnline(false);
     setStatus('connecting');
 
@@ -134,7 +134,7 @@ export function DisplayPage() {
               screen?: DisplayScreen;
               countdown?: number | null;
               qrUrl?: string | null;
-              videoUrl?: string | null;
+              photoUrls?: string[];
             };
             if (message.type === 'hello') {
               setControllerOnline(Boolean(message.controllerOnline));
@@ -144,7 +144,7 @@ export function DisplayPage() {
               setScreen(message.screen);
               setCountdown(typeof message.countdown === 'number' ? message.countdown : null);
               setQrUrl(message.screen === 'result' && typeof message.qrUrl === 'string' ? message.qrUrl : null);
-              setVideoUrl(message.screen === 'result' && typeof message.videoUrl === 'string' ? message.videoUrl : null);
+              setPhotoUrls(message.screen === 'result' && Array.isArray(message.photoUrls) ? message.photoUrls : []);
             }
           } catch {
             // ignore malformed server messages
@@ -275,19 +275,11 @@ export function DisplayPage() {
         </div>
       ) : screen === 'result' ? (
         <div className="display-result">
-          {videoUrl && (
-            <video
-              key={videoUrl}
-              className="display-result__video"
-              src={videoUrl}
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="auto"
-            />
+          {photoUrls.length > 0 && (
+            <div className={`display-result__photos display-result__photos--${photoUrls.length}`}>
+              {photoUrls.map(url => <img key={url} src={url} alt="" draggable={false} />)}
+            </div>
           )}
-          <div className="display-result__scrim" aria-hidden="true" />
           <div className="display-result__qr">
             {qrUrl ? (
               <QR value={qrUrl} size={300} />

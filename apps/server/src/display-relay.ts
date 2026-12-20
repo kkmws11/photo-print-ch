@@ -39,6 +39,7 @@ interface Meta {
   countdown: number | null;
   qrUrl?: string;
   videoUrl?: string;
+  photoUrls?: string[];
 }
 
 interface Room {
@@ -70,12 +71,14 @@ const sanitizeMeta = (raw: unknown): Meta | null => {
   const qrUrl = /^https?:\/\//i.test(rawQr) ? rawQr.slice(0, 2048) : '';
   const rawVideo = typeof value.videoUrl === 'string' ? value.videoUrl.trim() : '';
   const videoUrl = (/^https?:\/\//i.test(rawVideo) || rawVideo.startsWith('/api/')) ? rawVideo.slice(0, 2048) : '';
+  const photoUrls = Array.isArray(value.photoUrls) ? value.photoUrls.filter((url): url is string => typeof url === 'string' && url.startsWith('/api/public/') && url.length <= 2048).slice(0, 4) : [];
   return {
     type: 'meta',
     screen: value.screen as Screen,
     countdown,
     ...(qrUrl ? { qrUrl } : {}),
-    ...(videoUrl ? { videoUrl } : {})
+    ...(videoUrl ? { videoUrl } : {}),
+    ...(photoUrls.length ? { photoUrls } : {})
   };
 };
 
