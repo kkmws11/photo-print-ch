@@ -64,6 +64,29 @@ const StorageIcon = () => (
   </svg>
 );
 
+const FrameIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="18" height="18" rx="2.5" />
+    <circle cx="8.5" cy="8.5" r="1.5" />
+    <path d="m21 15-4.5-4.5L7 20" />
+  </svg>
+);
+
+const SETTINGS_TABS = [
+  { id: 'camera', label: 'กล้อง', icon: CameraIcon },
+  { id: 'branding', label: 'หน้าตาและโลโก้', icon: PaletteIcon },
+  { id: 'frames', label: 'กรอบรูป', icon: FrameIcon },
+  { id: 'audio', label: 'เสียงและคิวพิมพ์', icon: AudioIcon },
+  { id: 'data', label: 'ข้อมูลงาน', icon: StorageIcon }
+] as const;
+
+type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
+
+const initialSettingsTab = (): SettingsTabId => {
+  const hash = window.location.hash.replace(/^#/, '');
+  return SETTINGS_TABS.some(tab => tab.id === hash) ? (hash as SettingsTabId) : 'camera';
+};
+
 const MAX_LOGO_DATA_URL_LENGTH = 170_000;
 
 const resizeLogoToDataUrl = async (file: File): Promise<string> => {
@@ -140,6 +163,7 @@ export function Settings() {
   const [layouts, setLayouts] = useState<LayoutDefinition[]>([]);
   const [uploadingAd, setUploadingAd] = useState(false);
   const removedAdUrls = useRef<string[]>([]);
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialSettingsTab);
 
   // Camera preview & hardware state
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -622,6 +646,14 @@ export function Settings() {
   };
 
   const defaultCountdownValue = config.countdown[0] ?? 7;
+  const selectTab = (tab: SettingsTabId) => {
+    setActiveTab(tab);
+    try {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${tab}`);
+    } catch {
+      // ignore history failures
+    }
+  };
   const discardChanges = () => {
     if (!dirty) return;
     if (!window.confirm('ยกเลิกการเปลี่ยนแปลงทั้งหมดและโหลดค่าที่บันทึกไว้ล่าสุดใช่หรือไม่?')) return;
@@ -700,8 +732,37 @@ export function Settings() {
 
         {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
 
-        {/* 4 Thematic Setting Cards Grid */}
-        <div className="settings-grid">
+        {/* Section tabs */}
+        <nav className="settings-tabs" role="tablist" aria-label="หมวดการตั้งค่า">
+          {SETTINGS_TABS.map(tab => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls={`settings-panel-${tab.id}`}
+                className={`settings-tab ${selected ? 'is-active' : ''}`}
+                onClick={() => selectTab(tab.id)}
+              >
+                <Icon />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="settings-panels">
+          <div
+            className="settings-panel"
+            id="settings-panel-camera"
+            role="tabpanel"
+            aria-labelledby="settings-tab-camera"
+            hidden={activeTab !== 'camera'}
+          >
           {/* Card 1: Camera System */}
           <section className="settings-card" aria-labelledby="card-camera-title">
             <header className="settings-card-header">
@@ -867,7 +928,15 @@ export function Settings() {
               </div>
             </label>
           </section>
+          </div>
 
+          <div
+            className="settings-panel"
+            id="settings-panel-branding"
+            role="tabpanel"
+            aria-labelledby="settings-tab-branding"
+            hidden={activeTab !== 'branding'}
+          >
           {/* Card 2: Shooting & Branding */}
           <section className="settings-card" aria-labelledby="card-branding-title">
             <header className="settings-card-header">
@@ -880,6 +949,8 @@ export function Settings() {
               </div>
             </header>
 
+            <div className="settings-subsection">
+              <h3 className="settings-subsection-title">โลโก้และตัวอักษร</h3>
             {/* Logos */}
             <div className="settings-field">
               <label className="settings-field-label">โลโก้ (สูงสุด {MAX_BRANDING_LOGOS} รูป)</label>
@@ -948,11 +1019,14 @@ export function Settings() {
                 onChange={event => patch('branding', { ...config?.branding, brandText: event.target.value })}
               />
               <small className="settings-hint">
-                แสดงข้างโลโก้ในหน้าตู้และหน้าแชร์ภาพ (ไม่เกิน {MAX_BRAND_TEXT} ตัวอักษร)
+                แสดงข้างโลโก้ในหน้าตู้และหน้าแชร์ภาพ และเป็นข้อความใหญ่บนจอ /display ตอนจอว่าง (ไม่เกิน {MAX_BRAND_TEXT} ตัวอักษร)
               </small>
+            </div>
             </div>
 
             {/* Idle display ad images */}
+            <div className="settings-subsection">
+              <h3 className="settings-subsection-title">จอว่าง /display</h3>
             <div className="settings-field">
               <label className="settings-field-label">รูปโฆษณาจอว่าง /display (สูงสุด {MAX_DISPLAY_ADS} รูป)</label>
               <div className="settings-logo-uploader">
@@ -1037,8 +1111,11 @@ export function Settings() {
                 </small>
               </div>
             </div>
+            </div>
 
             {/* Countdown Presets */}
+            <div className="settings-subsection">
+              <h3 className="settings-subsection-title">เวลานับถอยหลังและสีพื้น</h3>
             <div className="settings-field">
               <label className="settings-field-label">ตัวเลือกเวลานับถอยหลัง</label>
               <div className="settings-chip-group">
@@ -1106,15 +1183,32 @@ export function Settings() {
                 </div>
               </div>
             </div>
+            </div>
           </section>
+          </div>
 
+          <div
+            className="settings-panel"
+            id="settings-panel-frames"
+            role="tabpanel"
+            aria-labelledby="settings-tab-frames"
+            hidden={activeTab !== 'frames'}
+          >
           {/* Frame Studio: admin uploads and positions overlay frames */}
           <FrameStudio
             adminKey={key}
             framesEnabled={config.framesEnabled !== false}
             onToggleFramesEnabled={(enabled) => patch('framesEnabled', enabled)}
           />
+          </div>
 
+          <div
+            className="settings-panel"
+            id="settings-panel-audio"
+            role="tabpanel"
+            aria-labelledby="settings-tab-audio"
+            hidden={activeTab !== 'audio'}
+          >
           {/* Card 3: Audio & Print Queue */}
           <section className="settings-card" aria-labelledby="card-audio-title">
             <header className="settings-card-header">
@@ -1174,7 +1268,15 @@ export function Settings() {
               </label>
             </div>
           </section>
+          </div>
 
+          <div
+            className="settings-panel"
+            id="settings-panel-data"
+            role="tabpanel"
+            aria-labelledby="settings-tab-data"
+            hidden={activeTab !== 'data'}
+          >
           {/* Card 4: Event & Storage Management */}
           <section className="settings-card" aria-labelledby="card-storage-title">
             <header className="settings-card-header">
@@ -1187,8 +1289,9 @@ export function Settings() {
               </div>
             </header>
 
-            <div className="settings-field">
-              <label className="settings-field-label" htmlFor="event-name-input">ชื่องาน</label>
+            <div className="settings-field-grid">
+              <div className="settings-field settings-field--wide" >
+                <label className="settings-field-label" htmlFor="event-name-input">ชื่องาน</label>
               <input
                 id="event-name-input"
                 className="settings-input"
@@ -1228,6 +1331,7 @@ export function Settings() {
               />
               <small className="settings-hint">ไฟล์หมดอายุถูกลบอัตโนมัติ</small>
             </div>
+            </div>
 
             {/* Live Storage & Photo Stats */}
             {stats && (
@@ -1266,8 +1370,35 @@ export function Settings() {
               </div>
             )}
           </section>
+          </div>
         </div>
       </main>
+
+      {dirty && (
+        <div className="settings-savebar" role="region" aria-label="บันทึกการเปลี่ยนแปลง">
+          <span className="settings-savebar__text">
+            <i aria-hidden="true" />
+            มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก
+          </span>
+          <div className="settings-savebar__actions">
+            <button
+              type="button"
+              className="pb-btn pb-btn--ghost pb-btn--sm"
+              onClick={discardChanges}
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              className="pb-btn pb-btn--primary pb-btn--sm"
+              onClick={() => void save()}
+              disabled={saving}
+            >
+              {saving ? 'กำลังบันทึก…' : 'บันทึกการเปลี่ยนแปลง'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

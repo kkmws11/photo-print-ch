@@ -76,7 +76,7 @@ body:has(.settings-page-wrap),
   z-index: 1;
   width: min(1200px, 100%);
   margin: 0 auto;
-  padding: clamp(24px, 4vw, 36px) clamp(16px, 3.5vw, 32px) 64px;
+  padding: clamp(24px, 4vw, 36px) clamp(16px, 3.5vw, 32px) 120px;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -124,16 +124,208 @@ body:has(.settings-page-wrap),
   font-weight: 500;
 }
 
-/* 2-Column Responsive Grid */
-.settings-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Section tabs */
+.settings-tabs {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: rgba(16, 16, 20, 0.86);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--pb-gray);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--pb-fast), color var(--pb-fast), box-shadow var(--pb-fast);
+}
+
+.settings-tab svg {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.settings-tab:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--pb-text);
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 1px;
+}
+
+.settings-tab.is-active {
+  background: #f7f7f7;
+  color: #0e0e10;
+  font-weight: 600;
+  box-shadow: 0 2px 12px rgba(255, 255, 255, 0.12);
+}
+
+.settings-tab.is-active svg {
+  opacity: 1;
+}
+
+/* Panels */
+.settings-panels {
+  display: flex;
+  flex-direction: column;
   gap: 20px;
 }
 
-@media (max-width: 960px) {
-  .settings-grid {
+.settings-panel {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.settings-panel[hidden] {
+  display: none;
+}
+
+.settings-panel > .settings-card {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .settings-tabs {
+    top: 8px;
+  }
+
+  .settings-tab {
+    padding: 0 12px;
+    font-size: 12px;
+  }
+}
+
+/* Card subsections */
+.settings-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.settings-subsection + .settings-subsection {
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.settings-subsection-title {
+  margin: 0;
+  color: var(--pb-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.settings-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.settings-field--wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .settings-field-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Sticky unsaved-changes bar */
+.settings-savebar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(620px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: rgba(22, 22, 27, 0.94);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  animation: settings-savebar-in 0.22s ease-out;
+}
+
+@keyframes settings-savebar-in {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.settings-savebar__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--pb-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.settings-savebar__text i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #eab308;
+  box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.18);
+  flex-shrink: 0;
+}
+
+.settings-savebar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .settings-savebar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .settings-savebar__actions {
+    justify-content: flex-end;
   }
 }
 
