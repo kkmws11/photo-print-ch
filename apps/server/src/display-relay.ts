@@ -25,6 +25,9 @@ const CODE_PATTERN = /^\d{4}$/;
 export const FRAME_CAMERA = 0x01;
 export const FRAME_EDIT = 0x02;
 export const FRAME_REVIEW = 0x03;
+/** Result screen background photos occupy 0x04..0x07 (up to 4 slots). */
+export const FRAME_RESULT_BASE = 0x04;
+export const RESULT_PHOTO_SLOTS = 4;
 const MAX_PAYLOAD_BYTES = 1024 * 1024;
 /** Skip frames for a display whose socket is backed up (slow Wi-Fi) instead of buffering. */
 const MAX_BUFFERED_BYTES = 512 * 1024;
@@ -37,6 +40,7 @@ interface Meta {
   type: 'meta';
   screen: Screen;
   countdown: number | null;
+  qrUrl?: string;
 }
 
 interface Room {
@@ -47,6 +51,7 @@ interface Room {
   cameraFrame: Buffer | null;
   editFrame: Buffer | null;
   reviewFrame: Buffer | null;
+  resultFrames: Array<Buffer | null>;
 }
 
 export interface DisplayRelay {
@@ -64,7 +69,9 @@ const sanitizeMeta = (raw: unknown): Meta | null => {
   const countdown = typeof value.countdown === 'number' && Number.isFinite(value.countdown)
     ? Math.max(0, Math.min(99, Math.floor(value.countdown)))
     : null;
-  return { type: 'meta', screen: value.screen as Screen, countdown };
+  const rawQr = typeof value.qrUrl === 'string' ? value.qrUrl.trim() : '';
+  const qrUrl = /^https?:\/\//i.test(rawQr) ? rawQr.slice(0, 2048) : '';
+  return { type: 'meta', screen: value.screen as Screen, countdown, ...(qrUrl ? { qrUrl } : {}) };
 };
 
 const sendJson = (socket: WebSocket | null, payload: unknown) => {
@@ -97,7 +104,16 @@ export function attachDisplayRelay(server: Server): DisplayRelay {
   const getRoom = (code: string): Room => {
     let room = rooms.get(code);
     if (!room) {
-      room = { code, controller: null, display: null, meta: null, cameraFrame: null, editFrame: null, reviewFrame: null };
+      room = {
+        code,
+        controller: null,
+        display: null,
+        meta: null,
+        cameraFrame: null,
+        editFrame: null,
+        reviewFrame: null,
+        resultFrames: Array.from({ length: RESULT_PHOTO_SLOTS }, () => null)
+      };
       rooms.set(code, room);
     }
     return room;
@@ -141,7 +157,13 @@ export function attachDisplayRelay(server: Server): DisplayRelay {
       // Replay the latest state so a freshly opened or reconnected display is
       // never blank while it waits for the next frame.
       if (room.meta) sendJson(socket, room.meta);
-      sendFrame(socket, frameForMeta(room));
+      if (room.meta?.screen === 'review') {
+        sendFrame(socket, room.reviewFrame);
+      } else if (room.meta?.screen === 'result') {
+        for (const frame of room.resultFrames) sendFrame(socket, frame);
+      } else {
+        sendFrame(socket, frameForMeta(room));
+      }
     }
 
     socket.on('message', (data, isBinary) => {
@@ -150,10 +172,13 @@ export function attachDisplayRelay(server: Server): DisplayRelay {
         const frame = toBuffer(data);
         if (frame.length < 2) return;
         const kind = frame[0];
+        if (kind === undefined) return;
         if (kind === FRAME_CAMERA) room.cameraFrame = frame;
         else if (kind === FRAME_EDIT) room.editFrame = frame;
         else if (kind === FRAME_REVIEW) room.reviewFrame = frame;
-        else return;
+        else if (kind >= FRAME_RESULT_BASE && kind < FRAME_RESULT_BASE + RESULT_PHOTO_SLOTS) {
+          room.resultFrames[kind - FRAME_RESULT_BASE] = frame;
+        } else return;
         sendFrame(room.display, frame);
         return;
       }

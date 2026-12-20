@@ -383,6 +383,87 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* result screen: 4 captured photos as background + centered QR */
+
+.display-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #060609;
+}
+
+.display-result__bg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  background: #060609;
+}
+
+.display-result__bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.68;
+  filter: saturate(0.95) brightness(0.92);
+  display: block;
+}
+
+.display-result__slot {
+  background: #0b0b0f;
+}
+
+.display-result__scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.24) 38%, rgba(0, 0, 0, 0.08) 70%);
+  pointer-events: none;
+}
+
+.display-result__qr {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(14px, 2vw, 26px) clamp(14px, 2vw, 26px) clamp(12px, 1.6vw, 18px);
+  border-radius: clamp(18px, 2.2vw, 28px);
+  background: #ffffff;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+.display-result__qr canvas {
+  display: block;
+  width: clamp(220px, 30vw, 430px);
+  height: auto;
+  max-width: 72vw;
+  max-height: 68vh;
+}
+
+.display-result__qr p {
+  margin: 0;
+  color: #171717;
+  font-size: clamp(1rem, 2.2vw, 2rem);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.display-result__qr-pending {
+  display: block;
+  width: clamp(220px, 30vw, 430px);
+  max-width: 72vw;
+  aspect-ratio: 1;
+}
+
+.display-root--result .display-badge {
+  display: none;
+}
+
 /* idle ad slideshow */
 
 .display-ads {

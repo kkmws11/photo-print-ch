@@ -11,7 +11,8 @@ import { CanvasEditor } from '../editor/CanvasEditor';
 import { DownloadScreen } from '../booth/DownloadScreen';
 import { loadCatalog } from '../catalog';
 import { DisplayPairButton } from '../display/DisplayPairButton';
-import { restoreDisplayLink, setDisplayScreen, setReviewSlideshow, type DisplayScreen } from '../display/link';
+import { restoreDisplayLink, setDisplayScreen, setResultPhotos, setResultQr, setReviewSlideshow, type DisplayScreen } from '../display/link';
+import { buildShareUrl } from '../booth/shareUrl';
 import type { PlacedSticker } from '../editor/stickers';
 
 const EMPTY_PHOTOS: CapturedPhoto[] = [];
@@ -77,9 +78,17 @@ const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto
 export function BoothPage() {
   const state = useBoothStore(s => s.state), error = useBoothStore(s => s.error), setError = useBoothStore(s => s.setError), configure = useBoothStore(s => s.configure), hydrate = useBoothStore(s => s.hydrate);
   const reviewPhotos = useBoothStore(s => (s.state === 'REVIEW' || s.state === 'PHOTO_REVIEW') ? s.photos : EMPTY_PHOTOS);
+  const resultPhotos = useBoothStore(s => (s.state === 'RESULT' || s.state === 'DOWNLOAD' || s.state === 'COMPLETED') ? s.photos : EMPTY_PHOTOS);
+  const session = useBoothStore(s => s.session);
   useEffect(() => { restoreDisplayLink(); }, []);
   useEffect(() => { setDisplayScreen(displayScreenFor(state)); }, [state]);
   useEffect(() => { setReviewSlideshow(reviewPhotos.map(photo => photo.localUrl)); }, [reviewPhotos]);
+  useEffect(() => { setResultPhotos(resultPhotos.map(photo => photo.localUrl)); }, [resultPhotos]);
+  useEffect(() => {
+    const isResult = state === 'RESULT' || state === 'DOWNLOAD' || state === 'COMPLETED';
+    const token = session?.publicToken ?? '';
+    setResultQr(isResult && token ? buildShareUrl(session?.publicUrl, token, window.location.origin) : null);
+  }, [state, session?.publicToken, session?.publicUrl]);
   useEffect(() => {
     let active = true;
     void api.getConfig().then(value => { if (active) configure(value); }).catch(cause => setError(cause.message));

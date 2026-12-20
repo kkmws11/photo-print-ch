@@ -18,6 +18,9 @@ export type LinkConnection = 'idle' | 'connecting' | 'open' | 'reconnecting';
 export const FRAME_CAMERA = 0x01;
 export const FRAME_EDIT = 0x02;
 export const FRAME_REVIEW = 0x03;
+/** Result-screen background photos use 0x04..0x07 (4 slots). */
+export const FRAME_RESULT_BASE = 0x04;
+export const RESULT_PHOTO_SLOTS = 4;
 
 const STORAGE_KEY = 'pb:display-pair-code';
 const CAMERA_FRAME_INTERVAL_MS = 140;
@@ -46,6 +49,7 @@ let retryDelay = INITIAL_RETRY_MS;
 let desiredCode: string | null = null;
 let screen: DisplayScreen = 'idle';
 let countdown: number | null = null;
+let resultQrUrl: string | null = null;
 
 // Live camera frames
 let cameraSource: HTMLCanvasElement | null = null;
@@ -64,6 +68,12 @@ let reviewIndex = 0;
 let reviewTimer: ReturnType<typeof setTimeout> | undefined;
 let reviewToken = 0;
 let lastReviewFrame: ArrayBuffer | null = null;
+
+// Result screen background photos (up to 4)
+let resultPhotos: string[] = [];
+let resultKey = '';
+let resultToken = 0;
+let resultFrames: Array<ArrayBuffer | null> = Array.from({ length: RESULT_PHOTO_SLOTS }, () => null);
 
 export const normalizeDisplayCode = (value: string) => value.replace(/\D/g, '').slice(0, 4);
 
@@ -92,7 +102,12 @@ const socketUrl = (code: string) => {
   return `${protocol}//${window.location.host}/ws/display?role=controller&code=${encodeURIComponent(code)}`;
 };
 
-const metaPayload = () => ({ type: 'meta', screen, countdown });
+const metaPayload = () => ({
+  type: 'meta',
+  screen,
+  countdown,
+  ...(screen === 'result' && resultQrUrl ? { qrUrl: resultQrUrl } : {})
+});
 
 const sendMeta = () => {
   if (socket?.readyState === WebSocket.OPEN) {
@@ -135,6 +150,12 @@ const openSocket = () => {
     }
     if (screen === 'review' && lastReviewFrame) {
       try { ws.send(lastReviewFrame); } catch { /* socket closed between checks */ }
+    }
+    if (screen === 'result') {
+      for (const frame of resultFrames) {
+        if (!frame) continue;
+        try { ws.send(frame); } catch { /* socket closed between checks */ }
+      }
     }
   };
 
@@ -209,13 +230,18 @@ const ensureCameraLoop = () => {
   cameraTimer = setInterval(pushCameraFrame, CAMERA_FRAME_INTERVAL_MS);
 };
 
-const sendReviewPhoto = (url: string, token: number) => new Promise<void>(resolve => {
+const encodePhotoFrame = (
+  url: string,
+  kind: number,
+  token: number,
+  isCurrent: () => boolean
+): Promise<ArrayBuffer | null> => new Promise(resolve => {
   const image = new Image();
   image.onload = () => {
-    if (token !== reviewToken) { resolve(); return; }
+    if (!isCurrent()) { resolve(null); return; }
     const sourceWidth = image.naturalWidth;
     const sourceHeight = image.naturalHeight;
-    if (!sourceWidth || !sourceHeight) { resolve(); return; }
+    if (!sourceWidth || !sourceHeight) { resolve(null); return; }
     const scale = Math.min(1, REVIEW_FRAME_MAX_SIDE / Math.max(sourceWidth, sourceHeight));
     const width = Math.max(1, Math.round(sourceWidth * scale));
     const height = Math.max(1, Math.round(sourceHeight * scale));
@@ -223,23 +249,30 @@ const sendReviewPhoto = (url: string, token: number) => new Promise<void>(resolv
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
-    if (!context) { resolve(); return; }
+    if (!context) { resolve(null); return; }
     context.drawImage(image, 0, 0, width, height);
     canvas.toBlob(blob => {
-      if (!blob || token !== reviewToken) { resolve(); return; }
+      if (!blob || !isCurrent()) { resolve(null); return; }
       void blob.arrayBuffer().then(buffer => {
-        if (token !== reviewToken) { resolve(); return; }
+        if (!isCurrent()) { resolve(null); return; }
         const packet = new Uint8Array(1 + buffer.byteLength);
-        packet[0] = FRAME_REVIEW;
+        packet[0] = kind;
         packet.set(new Uint8Array(buffer), 1);
-        lastReviewFrame = packet.buffer;
-        if (screen === 'review') sendFrameIfOpen(packet.buffer);
-        resolve();
-      }).catch(() => resolve());
+        resolve(packet.buffer);
+      }).catch(() => resolve(null));
     }, 'image/jpeg', REVIEW_FRAME_QUALITY);
   };
-  image.onerror = () => resolve();
+  image.onerror = () => resolve(null);
   image.src = url;
+});
+
+const sendReviewPhoto = (url: string, token: number) => new Promise<void>(resolve => {
+  void encodePhotoFrame(url, FRAME_REVIEW, token, () => token === reviewToken).then(frame => {
+    if (!frame || token !== reviewToken) { resolve(); return; }
+    lastReviewFrame = frame;
+    if (screen === 'review') sendFrameIfOpen(frame);
+    resolve();
+  });
 });
 
 function startReviewSlideshow() {
@@ -275,6 +308,40 @@ export function setReviewSlideshow(urls: string[]) {
   startReviewSlideshow();
 }
 
+function publishResultPhotos() {
+  const token = ++resultToken;
+  if (resultPhotos.length === 0) return;
+  void (async () => {
+    for (let index = 0; index < RESULT_PHOTO_SLOTS; index++) {
+      const url = resultPhotos[index];
+      if (!url) continue;
+      if (token !== resultToken) return;
+      const frame = await encodePhotoFrame(url, FRAME_RESULT_BASE + index, token, () => token === resultToken);
+      if (!frame || token !== resultToken) return;
+      resultFrames[index] = frame;
+      if (screen === 'result') sendFrameIfOpen(frame);
+    }
+  })();
+}
+
+/** Set the up-to-4 captured photos shown faintly behind the QR code on /display. */
+export function setResultPhotos(urls: string[]) {
+  const next = urls.slice(0, RESULT_PHOTO_SLOTS);
+  const key = next.join('|');
+  if (key === resultKey) return;
+  resultKey = key;
+  resultPhotos = next;
+  resultFrames = Array.from({ length: RESULT_PHOTO_SLOTS }, () => null);
+  publishResultPhotos();
+}
+
+/** QR destination shown on the display result screen; null hides the QR. */
+export function setResultQr(url: string | null) {
+  if (resultQrUrl === url) return;
+  resultQrUrl = url;
+  if (screen === 'result') sendMeta();
+}
+
 function connectInternal(rawCode: string) {
   const code = normalizeDisplayCode(rawCode);
   if (!isValidDisplayCode(code)) return;
@@ -290,12 +357,17 @@ function connectInternal(rawCode: string) {
 function disconnectInternal() {
   desiredCode = null;
   countdown = null;
+  resultQrUrl = null;
   lastEditFrame = null;
   editToken += 1;
   lastReviewFrame = null;
   reviewPhotos = [];
   reviewKey = '';
   reviewToken += 1;
+  resultPhotos = [];
+  resultKey = '';
+  resultToken += 1;
+  resultFrames = Array.from({ length: RESULT_PHOTO_SLOTS }, () => null);
   clearTimeout(reviewTimer);
   reviewTimer = undefined;
   clearTimeout(retryTimer);
@@ -336,6 +408,17 @@ export function setDisplayScreen(next: DisplayScreen) {
     reviewIndex = 0;
     startReviewSlideshow();
   }
+  if (next === 'result' && previous !== 'result') {
+    if (resultPhotos.length > 0 && resultFrames.every(frame => frame === null)) {
+      publishResultPhotos();
+    } else if (resultPhotos.length > 0) {
+      // End the result screen with the latest captured photos, even if the
+      // slideshow was already encoded before entering this screen.
+      for (const frame of resultFrames) {
+        if (frame) sendFrameIfOpen(frame);
+      }
+    }
+  }
 }
 
 export function setDisplayCountdown(value: number | null) {
@@ -374,6 +457,7 @@ export function __resetDisplayLinkForTests() {
   cameraSource = null;
   frameCanvas = null;
   screen = 'idle';
+  resultQrUrl = null;
   if (cameraTimer !== undefined) {
     clearInterval(cameraTimer);
     cameraTimer = undefined;
