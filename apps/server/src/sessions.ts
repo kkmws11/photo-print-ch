@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { db, getBoothConfig } from './db.js';
 import { accessToken, HttpError, now, publicToken, sessionId } from './util.js';
 
-type Row = { id:string;public_token:string;session_token:string;event_id:string;status:SessionStatus;layout_id:string;layout_json:string;photo_count:number;countdown:number;background_color:string;lighting_color:string;mirror:number;remote_sync_status:string;final_file_id:string|null;failure_reason:string|null;created_at:string;updated_at:string;completed_at:string|null };
+type Row = { id:string;public_token:string;session_token:string;event_id:string;status:SessionStatus;layout_id:string;layout_json:string;photo_count:number;countdown:number;background_color:string;lighting_color:string;mirror:number;remote_sync_status:string;final_file_id:string|null;failure_reason:string|null;created_at:string;updated_at:string;completed_at:string|null;edit_json:string|null };
 type StoredFile = { id:string;session_id:string;event_id:string;type:FileType;file_index:number;filename:string;local_path:string|null;storage_key?:string|null;remote_path?:string|null;mime_type:string;size:number;uploaded:number;created_at?:string };
 export function getSession(sid: string, publicShareUrl = config.publicShareUrl): SessionDto {
   const r = db.prepare('SELECT * FROM sessions WHERE id=?').get(sid) as Row|undefined;
@@ -13,11 +13,15 @@ export function getSession(sid: string, publicShareUrl = config.publicShareUrl):
   if (r.layout_json) {
     try { layout = JSON.parse(r.layout_json) as LayoutDefinition; } catch { /* ignore */ }
   }
-  return { id:r.id,sessionToken:r.session_token,publicToken:r.public_token,eventId:r.event_id,status:r.status,layoutId:r.layout_id,layout,photoCount:r.photo_count,countdown:r.countdown,backgroundColor:r.background_color,lightingColor:r.lighting_color,mirror:Boolean(r.mirror),remoteSyncStatus:r.remote_sync_status as SessionDto['remoteSyncStatus'],files:files.map(f=>({id:f.id,type:f.type,fileIndex:f.file_index,filename:f.filename,mimeType:f.mime_type,size:f.size,uploaded:Boolean(f.uploaded),createdAt:f.created_at})),finalFileId:r.final_file_id,failureReason:r.failure_reason,createdAt:r.created_at,updatedAt:r.updated_at,completedAt:r.completed_at,publicUrl:`${publicShareUrl.replace(/\/$/, '')}/p/${r.public_token}`,branding:getBoothConfig().branding };
+  let editJson: unknown;
+  if (r.edit_json) {
+    try { editJson = JSON.parse(r.edit_json); } catch { editJson = undefined; }
+  }
+  return { id:r.id,sessionToken:r.session_token,publicToken:r.public_token,eventId:r.event_id,status:r.status,layoutId:r.layout_id,layout,photoCount:r.photo_count,countdown:r.countdown,backgroundColor:r.background_color,lightingColor:r.lighting_color,mirror:Boolean(r.mirror),remoteSyncStatus:r.remote_sync_status as SessionDto['remoteSyncStatus'],files:files.map(f=>({id:f.id,type:f.type,fileIndex:f.file_index,filename:f.filename,mimeType:f.mime_type,size:f.size,uploaded:Boolean(f.uploaded),createdAt:f.created_at})),finalFileId:r.final_file_id,failureReason:r.failure_reason,createdAt:r.created_at,updatedAt:r.updated_at,completedAt:r.completed_at,publicUrl:`${publicShareUrl.replace(/\/$/, '')}/p/${r.public_token}`,branding:getBoothConfig().branding,editJson };
 }
 
 export function getPublicSession(sid: string): PublicSessionDto {
-  const { sessionToken: _sessionToken, publicToken: _publicToken, publicUrl: _publicUrl, ...session } = getSession(sid);
+  const { sessionToken: _sessionToken, publicToken: _publicToken, publicUrl: _publicUrl, editJson: _editJson, ...session } = getSession(sid);
   return session;
 }
 export function createSession(input:{layoutId:string;layout:unknown;photoCount:number;countdown:number;backgroundColor:string;lightingColor:string;mirror:boolean;publicToken?:string;sessionToken?:string}, publicShareUrl = config.publicShareUrl) {

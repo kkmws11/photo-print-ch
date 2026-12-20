@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PublicBoothConfig } from '@photo-booth/shared';
+import type { BoothConfig } from '@photo-booth/shared';
 import { brandingLogoUrls, brandingText } from '@photo-booth/shared';
 import * as api from '../api';
 import { FRAME_CAMERA, FRAME_EDIT, FRAME_REVIEW, isValidDisplayCode } from '../display/link';
@@ -36,7 +36,7 @@ export function DisplayPage() {
   const [screen, setScreen] = useState<DisplayScreen>('idle');
   const [countdown, setCountdown] = useState<number | null>(null);
   const [frame, setFrame] = useState<FrameState | null>(null);
-  const [config, setConfig] = useState<PublicBoothConfig | null>(null);
+  const [config, setConfig] = useState<BoothConfig | null>(null);
 
   const frameUrlRef = useRef<string | null>(null);
   const frameSeq = useRef(0);

@@ -1,6 +1,6 @@
-import type { BoothConfig, LayoutDefinition, PrintJobDto, PrintJobStatus, PublicBoothConfig, PublicSessionDto, SessionDto } from '@photo-booth/shared';
+import type { BoothConfig, LayoutDefinition, PrintJobDto, PrintJobStatus, PublicSessionDto, SessionDto } from '@photo-booth/shared';
 const request=async<T>(path:string,init:RequestInit={}):Promise<T>=>{const response=await fetch(`/api${path}`,{...init,headers:init.body&&!(init.body instanceof Blob)?{'content-type':'application/json',...init.headers}:init.headers});const body=response.status===204?null:await response.json().catch(()=>null);if(!response.ok)throw new Error((body as {error?:{message?:string}})?.error?.message??'The server could not complete this request.');return body as T;};
-export const getConfig=()=>request<PublicBoothConfig>('/config');
+export const getConfig=()=>request<BoothConfig>('/config');
 export interface StatsBucket{sessions:number;photos:number;completed:number}
 export interface StatsTotal{sessions:number;photos:number;completed:number;failed:number;finals:number}
 export interface BoothStats{
@@ -124,18 +124,5 @@ export const togglePrintEnabled = (key: string, enabled: boolean) =>
     body: JSON.stringify({ enabled })
   });
 
-/** Email delivery is opt-in for guests; an empty address uses the operator's recipient. */
-export const sendSessionEmail = (token: string, email?: string) =>
-  request<{ ok: boolean; to: string }>(`/public/${encodeURIComponent(token)}/email`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: email?.trim() || undefined })
-  });
 
-export const testEmail = (key: string, email?: string) =>
-  request<{ ok: boolean; to: string }>('/email/test', {
-    method: 'POST',
-    headers: { 'x-local-admin-key': key, 'content-type': 'application/json' },
-    body: JSON.stringify({ email: email ?? '' })
-  });
 

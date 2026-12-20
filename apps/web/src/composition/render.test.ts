@@ -306,3 +306,59 @@ describe('composition without a frame layer', () => {
     expect(sh).toBeGreaterThan(0);
   });
 });
+
+describe('sticker layer', () => {
+  const layout = {
+    id: 'sticker-test', name: 'sticker-test', photoCount: 0, orientation: 'portrait' as const,
+    width: 200, height: 300, padding: 0, gap: 0, border: 0, cells: []
+  };
+  const recording = () => {
+    const noop = () => undefined;
+    const drawn: unknown[][] = [];
+    const strokes: unknown[][] = [];
+    const ctx = {
+      save: noop, restore: noop, beginPath: noop, closePath: noop, stroke: (...args: unknown[]) => { strokes.push(args); },
+      strokeRect: noop, roundRect: noop, rect: noop, clip: noop,
+      moveTo: noop, lineTo: noop, ellipse: noop, quadraticCurveTo: noop,
+      arcTo: noop, bezierCurveTo: noop, translate: noop, rotate: noop, scale: noop, setLineDash: noop,
+      fill: noop, fillRect: noop, fillText: noop, strokeText: noop,
+      drawImage: (...args: unknown[]) => { drawn.push(args); },
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop: noop }),
+      fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'round', font: '',
+      textAlign: 'left', textBaseline: 'middle', globalAlpha: 1,
+      shadowColor: '', shadowBlur: 0, shadowOffsetY: 0, filter: 'none'
+    } as unknown as CanvasRenderingContext2D;
+    const canvas = { width: 0, height: 0, getContext: () => ctx } as unknown as HTMLCanvasElement;
+    return { canvas, drawn, strokes };
+  };
+
+  it('paints stickers last, centred by fraction and sized by sheet width', async () => {
+    vi.stubGlobal('Image', FakeImage);
+    const { canvas, drawn } = recording();
+    await renderComposition(canvas, layout, [], '#ffffff', 1, null, null, [
+      { instanceId: 's1', stickerId: 'xmas-tree', x: 0.5, y: 0.5, size: 0.2, rotation: 0, flip: false }
+    ]);
+    // The sticker is the only drawImage call: drawn centred on the origin
+    // (after translate to the 0.5/0.5 centre) at 20% of the width, 40x40 px.
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.slice(-4)).toEqual([-20, -20, 40, 40]);
+  });
+
+  it('skips unknown sticker ids instead of failing the render', async () => {
+    vi.stubGlobal('Image', FakeImage);
+    const { canvas, drawn } = recording();
+    await expect(renderComposition(canvas, layout, [], '#ffffff', 1, null, null, [
+      { instanceId: 's1', stickerId: 'deleted-sticker', x: 0.5, y: 0.5, size: 0.2, rotation: 0, flip: false },
+      { instanceId: 's2', stickerId: 'gift', x: 0.25, y: 0.25, size: 0.1, rotation: 0, flip: false }
+    ])).resolves.toBeDefined();
+    expect(drawn).toHaveLength(1);
+  });
+
+  it('renders nothing sticker-related when no stickers are placed', async () => {
+    vi.stubGlobal('Image', FakeImage);
+    const { canvas, drawn } = recording();
+    await renderComposition(canvas, layout, [], '#ffffff', 1);
+    expect(drawn).toHaveLength(0);
+  });
+});

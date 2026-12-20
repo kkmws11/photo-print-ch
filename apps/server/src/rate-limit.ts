@@ -43,8 +43,6 @@ export const rateLimit = (windowMs: number, max: number) => {
 /** Guest traffic: starting a session, uploading photos, finishing. */
 export const limitSessionStart = rateLimit(60_000, 30);
 export const limitUpload = rateLimit(10_000, 20);
-/** Public email endpoint: a small budget stops one guest draining the Resend quota. */
-export const limitEmail = rateLimit(60_000, 5);
 
 const failures = new Map<string, { count: number; resetAt: number }>();
 /**

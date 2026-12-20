@@ -37,3 +37,31 @@ BOOTH_ALLOWED_HOSTS=192.168.1.20,booth.local npm run dev
 ```
 
 The server stores all data locally and does not require an external storage service.
+
+## Automatic Cloudflare quick tunnel
+
+With `cloudflared` installed, one command publishes the production build
+without opening router ports and without editing `.env`:
+
+```bash
+npm run tunnel
+```
+
+`scripts/cloudflare-tunnel.mjs` starts `cloudflared tunnel --url
+http://127.0.0.1:3000`, captures the assigned
+`https://*.trycloudflare.com` URL, then starts the server with that URL
+injected as `PUBLIC_BASE_URL` (plus `TRUST_PROXY=1` and app TLS cleared,
+since TLS terminates at the Cloudflare edge). It also verifies the public
+URL answers before printing the booth banner, retries tunnel provisioning
+a few times (quick tunnels are rate-limited with HTTP 429), repairs a
+stale `@photo-booth/shared` workspace link left by a moved repo folder,
+and stops the server and tunnel together on Ctrl+C.
+
+Caveats: the hostname changes on every restart, so share links and QR
+codes from earlier runs die with the tunnel - keep one run alive for the
+whole event and only hand out QR codes after it is up. Quick tunnels have
+no uptime guarantee; for a permanent address, route a real domain through
+a named tunnel (see the README) and start the same launcher with
+`npm run tunnel:named`, which only runs the server and expects that named
+tunnel — e.g. the `cloudflared` Windows service — to forward to the
+origin port already.

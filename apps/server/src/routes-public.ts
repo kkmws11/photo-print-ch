@@ -4,9 +4,7 @@ import { z } from 'zod';
 import { requireSession } from './auth.js';
 import { config } from './config.js';
 import { db, getBoothConfig } from './db.js';
-import { sendSessionLinkEmail } from './email.js';
 import { addPrintSseSubscriber, getPrintJobBySessionId, requestPrintJob } from './print-jobs.js';
-import { limitEmail } from './rate-limit.js';
 import { findSessionFile, getPublicSession } from './sessions.js';
 import { assetExists, openAsset, resolveAssetPath } from './storage.js';
 import { HttpError, now, safeEqual } from './util.js';
@@ -115,26 +113,6 @@ router.get('/public/:token/download-all', async (req, res, next) => {
       archive.append(await openAsset(row), { name: row.filename });
     }
     void archive.finalize();
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * Email the share link. The address is optional: without it the operator's
- * configured recipient is used, so a guest can ask for delivery without ever
- * typing an email. The share page itself still works with no email at all.
- */
-router.post('/public/:token/email', limitEmail, async (req, res, next) => {
-  try {
-    const token = String(req.params.token);
-    const sid = findSession(token);
-    const input = z.object({ email: z.string().trim().max(254).optional() }).safeParse(req.body ?? {});
-    if (!input.success) {
-      throw new HttpError(400, 'INVALID_EMAIL', 'อีเมลไม่ถูกต้อง');
-    }
-    const result = await sendSessionLinkEmail(token, { to: input.data.email, sessionId: sid });
-    res.setHeader('cache-control', 'no-store').json({ ok: true, to: result.to });
   } catch (error) {
     next(error);
   }

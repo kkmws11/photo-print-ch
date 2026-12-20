@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import type { BoothBranding, BoothConfig, PublicBoothConfig } from '@photo-booth/shared';
+import type { BoothBranding, BoothConfig } from '@photo-booth/shared';
 import { brandingLogoUrls, brandingText } from '@photo-booth/shared';
 import { LATEST_SCHEMA_VERSION, migrateDatabase } from './migrations.js';
 
@@ -54,18 +54,7 @@ export function getBoothConfig(): BoothConfig {
   // their settings table — treat them as enabled so only opted-out booths hide
   // the collection frames.
   if (config.framesEnabled === undefined) config.framesEnabled = true;
-  // Old databases have no email keys. Normalise them so the settings screen
-  // always receives the complete shape it needs to save back.
-  if (config.emailEnabled === undefined) config.emailEnabled = false;
-  if (config.emailTo === undefined) config.emailTo = '';
-  if (config.emailFrom === undefined) config.emailFrom = '';
   return config;
-}
-
-/** Shared config safe to send to guests — the operator's addresses stay private. */
-export function publicBoothConfig(): PublicBoothConfig {
-  const { emailTo, emailFrom, ...rest } = getBoothConfig();
-  return { ...rest, emailRecipientConfigured: Boolean(emailTo?.trim()) };
 }
 
 export function closeDatabase() {

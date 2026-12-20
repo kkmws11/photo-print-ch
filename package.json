@@ -12,6 +12,8 @@
     "dev": "npm run build:shared && concurrently -k -n SERVER,WEB -c cyan,magenta \"npm run dev -w @photo-booth/server\" \"npm run dev -w @photo-booth/web\"",
     "build": "npm run build:shared && npm run build -w @photo-booth/server && npm run build -w @photo-booth/web",
     "start": "npm run start -w @photo-booth/server",
+    "tunnel": "node scripts/cloudflare-tunnel.mjs",
+    "tunnel:named": "node scripts/cloudflare-tunnel.mjs --mode named",
     "test": "npm run test -w @photo-booth/server && npm run test -w @photo-booth/web",
     "storage:migrate": "npm run storage:migrate -w @photo-booth/server --",
     "typecheck": "npm run build:shared && npm run typecheck -w @photo-booth/server && npm run typecheck -w @photo-booth/web"

@@ -37,7 +37,6 @@ URLs (`sessionFileBlobUrl` in `apps/web/src/api.ts`).
 | `POST` | `/api/public/:token/print-request` | Ask staff to print the final photo (creates a `pending_scan` print job). |
 | `GET` | `/api/public/:token/print-status` | Print status for the share page. |
 | `GET` | `/api/public/:token/print-status/stream` | Server-sent events stream of print status. |
-| `POST` | `/api/public/:token/email` | Email the share link via Resend. Body `{ "email": "guest@example.com" }` is optional — when omitted the configured operator recipient is used. Returns `403 EMAIL_DISABLED` while the switch is off, `503 EMAIL_NOT_CONFIGURED` without `RESEND_API_KEY`, and `429 RATE_LIMITED` after 5 requests/minute. |
 
 ## Operator (requires the key)
 
@@ -50,8 +49,7 @@ attempts from one address earn a temporary `429 TOO_MANY_ATTEMPTS`.
 | `GET` | `/api/stats` | Counts since the last reset, plus lifetime totals. Lifetime figures come from a monotonic counter table so the retention policy can never make them shrink. |
 | `POST` | `/api/stats/reset` | Move the statistics baseline. Never deletes photos. |
 | `GET` | `/api/sessions?limit=N` | Recent sessions. |
-| `GET` | `/api/settings` | Full settings. Public `/api/config` omits `emailTo` / `emailFrom` and exposes only `emailRecipientConfigured`. |
-| `POST` | `/api/email/test` | Send a test email to the configured recipient (or to the address in `{ "email": "…" }`). |
+| `GET` | `/api/settings` | Full settings. |
 | `PUT` | `/api/settings` | Replace settings. `event.id` must match `^[A-Za-z0-9_-]{1,80}$`; `countdown` holds 1-8 values of 7-30 seconds. `branding` accepts up to 3 logos as `logoUrls` (each an inline `data:image/(png|webp|jpeg);base64,…` URL, max ~180 KB each); a legacy single `branding.logoUrl` is normalised to `logoUrls` on read and on save. |
 | `GET` | `/api/storage` | Bytes used under `DATA_DIR/sessions` (cached for 30s). |
 | `GET` | `/api/operator/health` | Health payload (the only liveness probe; requires the key). |
