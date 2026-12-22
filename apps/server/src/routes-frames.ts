@@ -1,3 +1,4 @@
+import { signature } from './storage.js';
 import { Router } from 'express';
 import { createReadStream, statSync } from 'node:fs';
 import { z } from 'zod';
@@ -68,7 +69,7 @@ router.post('/admin/frames', requireLocalAdmin, (req, res) => {
   const parsed = createSchema.parse(req.body);
   const base64 = parsed.image.slice(parsed.image.indexOf(',') + 1);
   const imagePng = Buffer.from(base64, 'base64');
-  if (imagePng.length < 32 || imagePng.length > 9 * 1024 * 1024) {
+  if (signature(imagePng)?.mime !== 'image/png' || imagePng.length < 32 || imagePng.length > 9 * 1024 * 1024) {
     res.status(400).json({ error: { code: 'BAD_FRAME_IMAGE', message: 'ไฟล์กรอบไม่ถูกต้องหรือใหญ่เกินไป' } });
     return;
   }

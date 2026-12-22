@@ -1,3 +1,4 @@
+import { signature } from './storage.js';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -46,7 +47,7 @@ router.post('/admin/display-ads', requireLocalAdmin, (req, res) => {
   const mime = (match[1] ?? 'jpeg').toLowerCase();
   const ext = mime === 'png' ? 'png' : mime === 'webp' ? 'webp' : 'jpg';
   const bytes = Buffer.from(parsed.image.slice(parsed.image.indexOf(',') + 1), 'base64');
-  if (bytes.length < 32 || bytes.length > 9 * 1024 * 1024) {
+  if (signature(bytes)?.mime !== `image/${mime}` || bytes.length < 32 || bytes.length > 9 * 1024 * 1024) {
     res.status(400).json({ error: { code: 'BAD_DISPLAY_AD_IMAGE', message: 'ไฟล์รูปโฆษณาไม่ถูกต้องหรือใหญ่เกินไป' } });
     return;
   }

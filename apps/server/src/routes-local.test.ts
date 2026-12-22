@@ -242,6 +242,28 @@ describe('Local Routes - BUG-02 completed session lock', () => {
     await expect(stat(resolveAssetPath(row!))).resolves.toBeTruthy();
   });
 
+  it('keeps the completed timestamp on retry and validates stored files', async () => {
+    const session = createSession({
+      layoutId: sampleLayout.id, layout: sampleLayout, photoCount: 1,
+      countdown: 7, backgroundColor: '#ffffff', lightingColor: '#ffffff', mirror: true
+    });
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...new Array(64).fill(0x20)]);
+    const upload = (type: string) => request(app)
+      .post(`/api/session/${session.id}/files/${type}/0`)
+      .set('x-session-token', session.sessionToken)
+      .set('content-type', 'image/png').send(jpeg);
+    expect((await upload('original')).status).toBe(201);
+    expect((await upload('final')).status).toBe(201);
+    const complete = () => request(app).post(`/api/session/${session.id}/complete`)
+      .set('x-session-token', session.sessionToken);
+    const first = await complete();
+    expect(first.status).toBe(202);
+    expect(first.body.files.every((file: { filename: string }) => file.filename.endsWith('.jpg'))).toBe(true);
+    const second = await complete();
+    expect(second.status).toBe(202);
+    expect(second.body.completedAt).toBe(first.body.completedAt);
+  });
+
   it('serves a shared photo inline for long-press save and as an attachment on explicit download', async () => {
     const session = createSession({
       layoutId: sampleLayout.id,
@@ -271,6 +293,7 @@ describe('Local Routes - BUG-02 completed session lock', () => {
     expect(inline.status).toBe(200);
     expect(inline.headers['content-disposition']).toMatch(/^inline;/);
     expect(inline.headers['content-type']).toContain('image/jpeg');
+    expect(inline.headers['cache-control']).toBe('no-store');
 
     const attachment = await request(app).get(`/api/public/${session.publicToken}/file/${file!.id}?download=1`);
     expect(attachment.status).toBe(200);

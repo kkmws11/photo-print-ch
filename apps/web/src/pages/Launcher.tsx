@@ -76,9 +76,14 @@ export function Launcher() {
       const layouts = (await loadCatalog()).layouts;
       const layout = layouts.find(item => item.id === config?.defaultLayout) ?? layouts[0];
       if (!layout) throw new Error('ยังไม่มีการตั้งค่ารูปแบบภาพ');
+      const previousId = useBoothStore.getState().session?.id;
       await start(layout);
+      const started = useBoothStore.getState();
+      if (!started.session || started.session.id === previousId || !started.layout) {
+        throw new Error(started.error ?? '???????????????????????????');
+      }
       const payload = { session: useBoothStore.getState().session, layout: useBoothStore.getState().layout };
-      localStorage.setItem('pb:active-session', JSON.stringify(payload));
+      try { localStorage.setItem('pb:active-session', JSON.stringify(payload)); } catch { /* The open booth still receives the session. */ }
       booth.postMessage({ type: 'photo-booth:session', payload }, window.location.origin);
       booth.focus();
       navigate('/staff');

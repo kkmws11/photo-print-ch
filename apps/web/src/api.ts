@@ -1,5 +1,36 @@
 import type { BoothConfig, LayoutDefinition, PrintJobDto, PrintJobStatus, PublicSessionDto, SessionDto } from '@photo-booth/shared';
-const request=async<T>(path:string,init:RequestInit={}):Promise<T>=>{const response=await fetch(`/api${path}`,{...init,headers:init.body&&!(init.body instanceof Blob)?{'content-type':'application/json',...init.headers}:init.headers});const body=response.status===204?null:await response.json().catch(()=>null);if(!response.ok)throw new Error((body as {error?:{message?:string}})?.error?.message??'The server could not complete this request.');return body as T;};
+export class ApiError extends Error {
+  constructor(public status: number, public code: string | undefined, message: string) {
+    super(message);
+  }
+}
+export const isSessionAccessError = (error: unknown): boolean =>
+  error instanceof ApiError && (error.code === 'SESSION_AUTH_REQUIRED' || error.code === 'SESSION_NOT_FOUND');
+
+function reportSessionAccessError(path: string, error: ApiError, headers?: HeadersInit) {
+  const match = /^\/session\/([^/]+)(?:\/|$)/.exec(path);
+  if (!match || !isSessionAccessError(error) || typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('photo-booth:session-access-error', {
+    detail: { id: decodeURIComponent(match[1]!), token: new Headers(headers).get('x-session-token') }
+  }));
+}
+
+const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: init.body && !(init.body instanceof Blob)
+      ? { 'content-type': 'application/json', ...init.headers }
+      : init.headers
+  });
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    const error = new ApiError(response.status, detail?.code, detail?.message ?? 'The server could not complete this request.');
+    reportSessionAccessError(path, error, init.headers);
+    throw error;
+  }
+  return body as T;
+};
 export const getConfig=()=>request<BoothConfig>('/config');
 export interface StatsBucket{sessions:number;photos:number;completed:number}
 export interface StatsTotal{sessions:number;photos:number;completed:number;failed:number;finals:number}
@@ -62,17 +93,27 @@ export const sessionFileBlobUrl=async(session:SessionDto,fileId:string):Promise<
   if(cached)return cached;
   const pending=inflight.get(key);
   if(pending)return pending;
-  const task=(async()=>{
-    const response=await fetch(`/api/session/${encodeURIComponent(session.id)}/file/${encodeURIComponent(fileId)}`,{headers:{'x-session-token':tokenOf(session)}});
-    if(!response.ok)throw new Error('This photo could not be loaded from the booth.');
-    const url=URL.createObjectURL(await response.blob());
+  let task!: Promise<string>;
+  task=(async()=>{
+    const path = `/session/${encodeURIComponent(session.id)}/file/${encodeURIComponent(fileId)}`;
+    const headers = { 'x-session-token': tokenOf(session) };
+    const response = await fetch(`/api${path}`, { headers });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+      const error = new ApiError(response.status, body?.error?.code, body?.error?.message ?? 'This photo could not be loaded from the booth.');
+      reportSessionAccessError(path, error, headers);
+      throw error;
+    }
+    const blob=await response.blob();
+    if(inflight.get(key)!==task)throw new Error('Session file was released.');
+    const url=URL.createObjectURL(blob);
     blobUrls.set(key,url);
     return url;
   })();
   inflight.set(key,task);
-  try{return await task;}finally{inflight.delete(key);}
+  try{return await task;}finally{if(inflight.get(key)===task)inflight.delete(key);}
 };
-export const revokeSessionFiles=(sessionId:string):void=>{for(const [key,url] of blobUrls)if(key.startsWith(`${sessionId}:`)){URL.revokeObjectURL(url);blobUrls.delete(key);}};
+export const revokeSessionFiles=(sessionId:string):void=>{for(const key of inflight.keys())if(key.startsWith(`${sessionId}:`))inflight.delete(key);for(const [key,url] of blobUrls)if(key.startsWith(`${sessionId}:`)){URL.revokeObjectURL(url);blobUrls.delete(key);}};
 export const downloadAllUrl=(token:string)=>`/api/public/${encodeURIComponent(token)}/download-all`;
 export const heartbeat=(cameraStatus:string,boothStatus:'ready'|'offline'|'session')=>void fetch('/api/booth/heartbeat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cameraStatus,boothStatus}),keepalive:true}).catch(()=>undefined);
 

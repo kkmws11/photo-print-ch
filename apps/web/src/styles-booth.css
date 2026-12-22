@@ -645,13 +645,9 @@ body:has(.booth-root),
 .pb-attract__leak {
   position: absolute;
   inset: -22% -28% -20% -30%;
-  background:
-    radial-gradient(44% 58% at 24% 20%, rgba(255, 221, 160, 0.9) 0%, rgba(255, 196, 130, 0.55) 30%, rgba(255, 170, 120, 0) 66%),
-    radial-gradient(34% 36% at 45% 49%, rgba(255, 150, 112, 0.8) 0%, rgba(255, 132, 96, 0.32) 46%, rgba(255, 150, 112, 0) 68%),
-    radial-gradient(34% 34% at 63% 15%, rgba(171, 216, 170, 0.75) 0%, rgba(171, 216, 170, 0) 66%),
-    radial-gradient(48% 54% at 9% 82%, rgba(147, 166, 190, 0.5) 0%, rgba(147, 166, 190, 0) 68%),
-    radial-gradient(22% 40% at 41% 45%, rgba(14, 14, 16, 0.78) 0%, rgba(14, 14, 16, 0) 62%);
-  filter: blur(48px) saturate(1.05);
+  /* The original radial gradients and blur are baked into small textures.
+     Only transform is animated, so the large filtered layers never repaint. */
+  background: url("/booth-art/attract-landscape.webp") center / 100% 100% no-repeat;
   pointer-events: none;
   will-change: transform;
   animation: pb-attract-float 22s cubic-bezier(0.42, 0, 0.58, 1) infinite;
@@ -661,10 +657,7 @@ body:has(.booth-root),
   content: "";
   position: absolute;
   inset: 12% 16% 12% 16%;
-  background:
-    radial-gradient(38% 46% at 58% 38%, rgba(255, 182, 133, 0.45) 0%, rgba(255, 145, 96, 0.15) 45%, transparent 70%),
-    radial-gradient(32% 38% at 32% 62%, rgba(171, 216, 170, 0.32) 0%, transparent 65%);
-  filter: blur(42px);
+  background: url("/booth-art/attract-glow.webp") center / 100% 100% no-repeat;
   will-change: transform;
   animation: pb-attract-counter-float 17s ease-in-out infinite alternate;
 }
@@ -708,10 +701,9 @@ body:has(.booth-root),
 .pb-attract__grain {
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-  background-size: 240px 240px;
-  opacity: 0.08;
-  mix-blend-mode: overlay;
+  background: url("/booth-art/attract-grain.png") repeat;
+  background-size: 128px 128px;
+  opacity: 0.035;
   pointer-events: none;
 }
 
@@ -3898,12 +3890,7 @@ body:has(.booth-root),
 @media (max-width: 768px) {
   .pb-attract__leak {
     inset: -15% -45% -35% -35%;
-    background:
-      radial-gradient(50% 34% at 30% 24%, rgba(255, 221, 160, 0.85) 0%, rgba(255, 196, 130, 0.5) 34%, rgba(255, 170, 120, 0) 68%),
-      radial-gradient(42% 36% at 44% 48%, rgba(255, 150, 112, 0.75) 0%, rgba(255, 132, 96, 0.3) 46%, rgba(255, 150, 112, 0) 70%),
-      radial-gradient(38% 26% at 68% 14%, rgba(171, 216, 170, 0.7) 0%, rgba(171, 216, 170, 0) 68%),
-      radial-gradient(54% 38% at 12% 60%, rgba(147, 166, 190, 0.45) 0%, rgba(147, 166, 190, 0) 70%);
-    filter: blur(40px) saturate(1.05);
+    background-image: url("/booth-art/attract-portrait.webp");
   }
 
   .pb-attract__word {

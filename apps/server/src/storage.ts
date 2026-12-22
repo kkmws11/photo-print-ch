@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { config } from './config.js';
 import { EVENT_ID_ERROR, EVENT_ID_PATTERN } from '@photo-booth/shared';
+import { logger } from './logger.js';
 import { HttpError, id } from './util.js';
 
 export type StoredType = 'original' | 'final' | 'preview' | 'session' | 'gif' | 'video';
@@ -27,8 +28,8 @@ export function safeAssetPath(eventId:string,sid:string,type:StoredType,filename
  */
 const toStoredPath=(absolute:string)=>relative(config.storageRoot,absolute);
 const insideStorageRoot=(path:string)=>{const inside=relative(config.storageRoot,path);return Boolean(inside)&&inside!=='..'&&!inside.startsWith(`..${sep}`)&&!isAbsolute(inside);};
-const signature=(header:Buffer)=>{if(header[0]===0xff&&header[1]===0xd8&&header[2]===0xff)return{mime:'image/jpeg'};if(header.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return{mime:'image/png'};if(header.subarray(0,4).toString('ascii')==='RIFF'&&header.subarray(8,12).toString('ascii')==='WEBP')return{mime:'image/webp'};if(header.subarray(0,6).toString('ascii')==='GIF87a'||header.subarray(0,6).toString('ascii')==='GIF89a')return{mime:'image/gif'};if(header[0]===0x1a&&header[1]===0x45&&header[2]===0xdf&&header[3]===0xa3)return{mime:'video/webm'};if(header.length>=8&&header.subarray(4,8).toString('ascii')==='ftyp')return{mime:'video/mp4'};return null;};
-export async function receiveValidatedAsset(req:Request,ref:AssetRef,kind:StoredType,maxBytes:number){const temporary=join(config.tempStorageRoot,`${randomUUID()}.part`);try{const result=await receiveToTemp(req,temporary,kind,maxBytes);const target=safeAssetPath(ref.eventId,ref.sessionId,kind,ref.filename);await mkdir(dirname(target),{recursive:true});await rename(temporary,target);return{...result,key:null,localPath:toStoredPath(target)};}catch(error){// receiveToTemp() already removes its own temp file, but anything that fails
+export const signature=(header:Buffer)=>{if(header[0]===0xff&&header[1]===0xd8&&header[2]===0xff)return{mime:'image/jpeg'};if(header.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return{mime:'image/png'};if(header.subarray(0,4).toString('ascii')==='RIFF'&&header.subarray(8,12).toString('ascii')==='WEBP')return{mime:'image/webp'};if(header.subarray(0,6).toString('ascii')==='GIF87a'||header.subarray(0,6).toString('ascii')==='GIF89a')return{mime:'image/gif'};if(header[0]===0x1a&&header[1]===0x45&&header[2]===0xdf&&header[3]===0xa3)return{mime:'video/webm'};if(header.length>=8&&header.subarray(4,8).toString('ascii')==='ftyp')return{mime:'video/mp4'};return null;};
+export async function receiveValidatedAsset(req:Request,ref:AssetRef,kind:StoredType,maxBytes:number,index=0){const temporary=join(config.tempStorageRoot,`${randomUUID()}.part`);try{const result=await receiveToTemp(req,temporary,kind,maxBytes);const filename=makeFilename(kind,index,result.mime);const target=safeAssetPath(ref.eventId,ref.sessionId,kind,filename);await mkdir(dirname(target),{recursive:true});await rename(temporary,target);return{...result,filename,key:null,localPath:toStoredPath(target)};}catch(error){// receiveToTemp() already removes its own temp file, but anything that fails
 // *after* it returns (path validation, mkdir, rename) would strand a .part file
 // in data/tmp forever. That leak is what quietly filled the booth's disk.
 await rm(temporary,{force:true});throw error;}}
@@ -55,8 +56,8 @@ export function resolveAssetPath(file:FileRef):string{return locate(file,{allowO
 /** Where a delete should act. Never points outside the storage root. */
 export function resolveRemovalPath(file:FileRef):string{return locate(file);}
 export async function openAsset(file:FileRef):Promise<Readable>{if(!file.local_path)throw new HttpError(404,'FILE_NOT_PRESENT','Stored file was not found.');return createReadStream(resolveAssetPath(file)) as unknown as Readable;}
-export async function assetExists(file:FileRef){if(!file.local_path)return false;try{await stat(resolveAssetPath(file));return true;}catch{return false;}}
-export async function removeAsset(file:Partial<FileRef>){if(!file.local_path)return;try{await rm(resolveRemovalPath(file as FileRef),{force:true});}catch{/* already gone */}}
+export async function assetExists(file:FileRef){if(!file.local_path)return false;try{return (await stat(resolveAssetPath(file))).isFile();}catch{return false;}}
+export async function removeAsset(file:Partial<FileRef>){if(!file.local_path)return;try{await rm(resolveRemovalPath(file as FileRef),{force:true});}catch(error){logger.warn('Asset removal failed',{path:file.local_path,error:String(error)});}}
 export const hashFile=(path:string)=>new Promise<string>((resolveHash,reject)=>{const hash=createHash('sha256'),stream=createReadStream(path);stream.on('data',chunk=>hash.update(chunk));stream.on('end',()=>resolveHash(hash.digest('hex')));stream.on('error',reject);});
 /**
  * The slot index is part of the name for every type. `final` and `preview` used
@@ -76,7 +77,7 @@ const extForContent = (contentType: string) => {
 };
 export const makeFilename=(type:StoredType,index=0,contentType='')=>{
   if(type==='original')return`original-${String(index+1).padStart(2,'0')}.${extForContent(contentType)}`;
-  if(type==='gif')return contentType.includes('gif')?'gif.gif':contentType.includes('mp4')?'slideshow.mp4':'slideshow.webm';
+  if(type==='gif')return `${contentType.includes('gif')?'gif':'slideshow'}${index>0?'-'+(index+1):''}.${contentType.includes('gif')?'gif':contentType.includes('mp4')?'mp4':'webm'}`;
   if(type==='video')return index>0?(contentType.includes('mp4')?`video-${index+1}.mp4`:`video-${index+1}.webm`):contentType.includes('mp4')?'video.mp4':'video.webm';
   const ext=extForContent(contentType);
   return index>0?`${type}-${index+1}.${ext}`:`${type}.${ext}`;

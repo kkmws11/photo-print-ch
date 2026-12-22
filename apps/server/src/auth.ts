@@ -16,15 +16,15 @@ const clientKey = (req: Request) => req.ip ?? req.socket.remoteAddress ?? 'unkno
 
 export const requireLocalAdmin = (req: Request, _res: Response, next: NextFunction) => {
   const source = clientKey(req);
-  if (authFailures(source) >= MAX_KEY_FAILURES) {
-    next(new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts. Please wait a few minutes and try again.'));
-    return;
-  }
   // An empty `x-local-admin-key:` header used to shadow a perfectly good Bearer
   // token, because '' is not null and the fallback never ran.
   const supplied = req.header('x-local-admin-key')?.trim() || bearerToken(req);
   const key = supplied?.startsWith('v1.') ? supplied : supplied ? `v1.${supplied}` : null;
   if (!key || !safeEqual(key, `v1.${config.LOCAL_ADMIN_KEY}`)) {
+    if (authFailures(source) >= MAX_KEY_FAILURES) {
+      next(new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts. Please wait a few minutes and try again.'));
+      return;
+    }
     noteAuthFailure(source);
     next(new HttpError(401, 'LOCAL_ADMIN_REQUIRED', 'Operator key is missing or invalid.'));
     return;
@@ -44,7 +44,10 @@ export const requireLocalBrowser = (req: Request, _res: Response, next: NextFunc
   try {
     const requestHost = req.header('host');
     const configuredHost = new URL(config.publicShareUrl).host;
-    if (new URL(origin).host !== requestHost && new URL(origin).host !== configuredHost) {
+    const originUrl = new URL(origin);
+    const allowed = config.BOOTH_ALLOWED_HOSTS.split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
+    const explicitlyAllowed = allowed.some(host => host === originUrl.hostname || (host.startsWith('.') && (originUrl.hostname === host.slice(1) || originUrl.hostname.endsWith(host))));
+    if (originUrl.host !== requestHost && originUrl.host !== configuredHost && !explicitlyAllowed) {
       next(new HttpError(403, 'ORIGIN_NOT_ALLOWED', 'Cross-origin booth requests are not allowed.'));
       return;
     }

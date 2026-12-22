@@ -46,6 +46,7 @@ export function PrintModal({ token, session, onClose, initialJob }: PrintModalPr
   const [staffScanUrl, setStaffScanUrl] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(!initialJob);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const previousStatusRef = useRef<string | null>(initialJob?.status ?? null);
 
   // Initialize or fetch print job
@@ -90,7 +91,7 @@ export function PrintModal({ token, session, onClose, initialJob }: PrintModalPr
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, retry]);
 
   // Real-time EventSource connection + polling fallback
   useEffect(() => {
@@ -130,6 +131,7 @@ export function PrintModal({ token, session, onClose, initialJob }: PrintModalPr
     const poll = async () => {
       if (cancelled) return;
       try {
+        if (es?.readyState === EventSource.OPEN) return;
         const data = await api.getPrintStatus(token);
         if (!cancelled && data.printJob) {
           setJob(prev => {
@@ -142,9 +144,8 @@ export function PrintModal({ token, session, onClose, initialJob }: PrintModalPr
         }
       } catch {
         // Ignore polling error
-      }
-      if (!cancelled) {
-        pollTimer = window.setTimeout(poll, 3000);
+      } finally {
+        if (!cancelled) pollTimer = window.setTimeout(poll, 3000);
       }
     };
 
@@ -195,7 +196,7 @@ export function PrintModal({ token, session, onClose, initialJob }: PrintModalPr
               <button
                 type="button"
                 className="share-v2-primary print-modal-btn"
-                onClick={() => window.location.reload()}
+                onClick={() => setRetry(value => value + 1)}
               >
                 ลองใหม่อีกครั้ง
               </button>

@@ -106,6 +106,7 @@ const rejectUpgrade = (socket: Duplex, status: string) => {
 
 export function attachDisplayRelay(server: Server): DisplayRelay {
   const rooms = new Map<string, Room>();
+  const attempts = new Map<string, {count:number;until:number}>();
   const alive = new WeakMap<WebSocket, boolean>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
 
@@ -160,7 +161,7 @@ export function attachDisplayRelay(server: Server): DisplayRelay {
     }
 
     socket.on('message', (data, isBinary) => {
-      if (role !== 'controller') return;
+      if (role !== 'controller' || room.controller !== socket) return;
       if (isBinary) {
         const frame = toBuffer(data);
         if (frame.length < 2) return;
@@ -220,12 +221,25 @@ export function attachDisplayRelay(server: Server): DisplayRelay {
       rejectUpgrade(socket, '400 Bad Request');
       return;
     }
+    const origin = req.headers.origin;
+    if (origin) {
+      try { if (new URL(origin).host !== req.headers.host) { rejectUpgrade(socket, '403 Forbidden'); return; } }
+      catch { rejectUpgrade(socket, '403 Forbidden'); return; }
+    }
+    const source = req.socket.remoteAddress ?? 'unknown';
+    const stamp = Date.now();
+    const old = attempts.get(source);
+    const attempt = old && old.until > stamp ? old : { count: 0, until: stamp + 60_000 };
+    attempt.count++;
+    attempts.set(source, attempt);
+    if (attempt.count > 60 || wss.clients.size >= 128) { rejectUpgrade(socket, '429 Too Many Requests'); return; }
     wss.handleUpgrade(req, socket, head, ws => accept(ws, role as Role, code));
   };
 
   server.on('upgrade', onUpgrade);
 
   const heartbeat = setInterval(() => {
+    for (const [source, attempt] of attempts) if (attempt.until <= Date.now()) attempts.delete(source);
     for (const client of wss.clients) {
       if (alive.get(client) === false) {
         client.terminate();

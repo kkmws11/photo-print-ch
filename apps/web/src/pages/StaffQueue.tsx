@@ -291,6 +291,7 @@ export function StaffQueue() {
     const imageUrl = /^https?:\/\//i.test(job.imageUrl)
       ? job.imageUrl
       : `${window.location.origin}${job.imageUrl.startsWith('/') ? '' : '/'}${job.imageUrl}`;
+    const safeImageUrl = imageUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
       showToast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัป', 'error');
@@ -384,10 +385,10 @@ export function StaffQueue() {
             <div class="cutting-line-h"></div>
 
             <div class="photo-card">
-              <img src="${imageUrl}" alt="" />
+              <img src="${safeImageUrl}" alt="" />
             </div>
             <div class="photo-card">
-              <img src="${imageUrl}" alt="" />
+              <img src="${safeImageUrl}" alt="" />
             </div>
           </div>
           <script>

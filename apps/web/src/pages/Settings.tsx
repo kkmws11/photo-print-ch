@@ -155,6 +155,8 @@ const resizeDisplayAdToDataUrl = async (file: File): Promise<string> => {
 
 export function Settings() {
   const [config, setConfig] = useState<BoothConfig | null>(null);
+  const configRef = useRef(config);
+  configRef.current = config;
   const [key, setKey] = useState(() => sessionStorage.getItem('pb-admin-key') ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -212,8 +214,8 @@ export function Settings() {
     stopCameraStream();
     setCameraError(null);
 
-    const targetDeviceId = deviceIdToUse !== undefined ? deviceIdToUse : (config?.camera.defaultDeviceId ?? '');
-    const targetRes = resolutionToUse ?? config?.camera.resolution ?? '1920x1080';
+    const targetDeviceId = deviceIdToUse !== undefined ? deviceIdToUse : (configRef.current?.camera.defaultDeviceId ?? '');
+    const targetRes = resolutionToUse ?? configRef.current?.camera.resolution ?? '1920x1080';
     const [idealWidth, idealHeight] = targetRes.split('x').map(Number);
 
     const videoConstraints: MediaTrackConstraints = {
@@ -315,7 +317,7 @@ export function Settings() {
         return;
       }
 
-      let currentSelectedId = config?.camera.defaultDeviceId ?? '';
+      let currentSelectedId = configRef.current?.camera.defaultDeviceId ?? '';
       if (!currentSelectedId || !uniqueDevices.some(d => d.deviceId === currentSelectedId)) {
         if (uniqueDevices[0]?.deviceId) {
           currentSelectedId = uniqueDevices[0].deviceId;
@@ -525,6 +527,7 @@ export function Settings() {
     api
       .getSettings(key.trim())
       .then(value => {
+        configRef.current = value;
         setConfig(value);
         removedAdUrls.current = [];
         setDirty(false);
@@ -558,6 +561,7 @@ export function Settings() {
           setError(null);
           try {
             const value = await api.getSettings(k.trim());
+            configRef.current = value;
             setConfig(value);
             setDirty(false);
             sessionStorage.setItem('pb-admin-key', k.trim());

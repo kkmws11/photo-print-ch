@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs';
+import { findFile } from './sessions.js';
+import { resolveAssetPath } from './storage.js';
 import { randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 import type { PrintJobDto, PrintJobStatus } from '@photo-booth/shared';
@@ -6,16 +9,21 @@ import { HttpError, now } from './util.js';
 
 // In-memory registry for Server-Sent Events subscribers per session
 const sseSubscribers = new Map<string, Set<Response>>();
+const sseClients = new Map<string, number>();
 
-export function addPrintSseSubscriber(sessionId: string, res: Response) {
+export function addPrintSseSubscriber(sessionId: string, res: Response, client = 'unknown') {
   let set = sseSubscribers.get(sessionId);
+  if ((set?.size ?? 0) >= 12 || (sseClients.get(client) ?? 0) >= 64) throw new HttpError(429, 'TOO_MANY_CONNECTIONS', 'Too many print status connections.');
+  sseClients.set(client, (sseClients.get(client) ?? 0) + 1);
   if (!set) {
     set = new Set();
     sseSubscribers.set(sessionId, set);
   }
   set.add(res);
 
-  res.on('close', () => {
+  res.once('close', () => {
+    const count = (sseClients.get(client) ?? 1) - 1;
+    if (count) sseClients.set(client, count); else sseClients.delete(client);
     const current = sseSubscribers.get(sessionId);
     if (current) {
       current.delete(res);
@@ -26,7 +34,11 @@ export function addPrintSseSubscriber(sessionId: string, res: Response) {
   });
 }
 
-export function notifyPrintSubscribers(sessionId: string) {
+export function notifyPrintSubscribers(_sessionId: string) {
+  for (const sessionId of sseSubscribers.keys()) notifySession(sessionId);
+}
+
+function notifySession(sessionId: string) {
   const subscribers = sseSubscribers.get(sessionId);
   if (!subscribers || subscribers.size === 0) return;
 
@@ -35,7 +47,7 @@ export function notifyPrintSubscribers(sessionId: string) {
 
   for (const res of subscribers) {
     try {
-      res.write(data);
+      if (!res.write(data)) res.destroy();
     } catch {
       // Ignore write errors to closed streams
     }
@@ -116,41 +128,50 @@ export function getPrintJobById(jobId: string): PrintJobDto | null {
   return row ? mapRowToDto(row) : null;
 }
 
-export function requestPrintJob(sessionId: string): PrintJobDto {
+const createPrintJob = db.transaction((sessionId: string): PrintJobDto => {
   const existing = getPrintJobBySessionId(sessionId);
   if (existing) {
     return existing;
   }
 
   // Find final file (or preview) for this session
-  const fileRow = db.prepare(`
+  const fileRows = db.prepare(`
     SELECT id FROM files
     WHERE session_id = ? AND type IN ('final', 'preview')
     ORDER BY type = 'final' DESC, created_at DESC
-    LIMIT 1
-  `).get(sessionId) as { id: string } | undefined;
+  `).all(sessionId) as { id: string }[];
 
-  const id = `PJ-${randomBytes(3).toString('hex').toUpperCase()}`;
+  const file = fileRows.map(row => findFile(row.id)).find(row => {
+    if (!row?.local_path) return false;
+    try { return statSync(resolveAssetPath(row)).isFile(); } catch { return false; }
+  });
+  if (!file) throw new HttpError(409, 'FINAL_MISSING', 'No printable photo is available.');
+  const id = `PJ-${randomBytes(8).toString('hex').toUpperCase()}`;
   const stamp = now();
 
   db.prepare(`
     INSERT INTO print_jobs (id, session_id, file_id, queue_number, status, created_at)
     VALUES (?, ?, ?, 0, 'pending_scan', ?)
-  `).run(id, sessionId, fileRow?.id ?? null, stamp);
+  `).run(id, sessionId, file.id, stamp);
 
   const created = getPrintJobById(id);
   if (!created) throw new Error('Could not create print job');
 
+  return created;
+});
+
+export function requestPrintJob(sessionId: string): PrintJobDto {
+  const created = createPrintJob.immediate(sessionId);
   notifyPrintSubscribers(sessionId);
   return created;
 }
 
-export function scanPrintJob(jobIdOrToken: string): PrintJobDto {
+const scanJob = db.transaction((jobIdOrToken: string): PrintJobDto => {
   let existing = getPrintJobById(jobIdOrToken);
   if (!existing) {
     const sessionRow = db.prepare(`SELECT id FROM sessions WHERE public_token = ? OR id = ?`).get(jobIdOrToken, jobIdOrToken) as { id: string } | undefined;
     if (sessionRow) {
-      existing = requestPrintJob(sessionRow.id);
+      existing = createPrintJob(sessionRow.id);
     }
   }
   if (!existing) {
@@ -165,7 +186,6 @@ export function scanPrintJob(jobIdOrToken: string): PrintJobDto {
     const maxRow = db.prepare(`
       SELECT MAX(queue_number) AS max_num
       FROM print_jobs
-      WHERE status != 'cancelled'
     `).get() as { max_num: number | null };
 
     queueNumber = (maxRow?.max_num ?? 0) + 1;
@@ -176,6 +196,7 @@ export function scanPrintJob(jobIdOrToken: string): PrintJobDto {
     UPDATE print_jobs
     SET status = 'queued',
         queue_number = ?,
+        completed_at = NULL,
         scanned_at = COALESCE(scanned_at, ?)
     WHERE id = ?
   `).run(queueNumber, stamp, jobId);
@@ -183,6 +204,11 @@ export function scanPrintJob(jobIdOrToken: string): PrintJobDto {
   const updated = getPrintJobById(jobId);
   if (!updated) throw new Error('Could not update print job');
 
+  return updated;
+});
+
+export function scanPrintJob(jobIdOrToken: string): PrintJobDto {
+  const updated = scanJob.immediate(jobIdOrToken);
   notifyPrintSubscribers(updated.sessionId);
   return updated;
 }

@@ -1,4 +1,5 @@
-import { readdir, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, statfs, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -44,13 +45,14 @@ const settingsSchema = z.object({
  * instead of lingering as a flag for a feature that is gone.
  */
 const obsoleteSettingKeys=['stickers','frames','emailEnabled','emailTo','emailFrom'];
-async function directorySize(path:string):Promise<number>{let total=0;for(const entry of await readdir(path,{withFileTypes:true}).catch(()=>[])){const child=join(path,entry.name);if(entry.isDirectory())total+=await directorySize(child);else if(entry.isFile())total+=(await stat(child)).size;}return total;}
+async function directorySize(path:string):Promise<number>{let total=0;for(const entry of await readdir(path,{withFileTypes:true}).catch(()=>[])){const child=join(path,entry.name);if(entry.isDirectory())total+=await directorySize(child);else if(entry.isFile())total+=await stat(child).then(info=>info.size).catch(()=>0);}return total;}
 /**
  * Walking the whole session tree on every dashboard poll is I/O that grows with
  * the number of photos. Thirty seconds of staleness is invisible on a capacity
  * bar and stops the number from flickering on every refresh.
  */
 let storageCache:{bytes:number;at:number}|null=null;
+const storageCapacity=async()=>{try{await access(config.storageRoot,constants.R_OK|constants.W_OK);const info=await statfs(config.storageRoot);return {capacityBytes:info.blocks*info.bsize,available:info.bavail>0};}catch{return {capacityBytes:0,available:false};}};
 const storageBytes=async()=>{if(storageCache&&Date.now()-storageCache.at<30_000)return storageCache.bytes;const bytes=await directorySize(config.storageRoot);storageCache={bytes,at:Date.now()};return bytes;};
 router.get('/config',(_req,res)=>{res.setHeader('cache-control','no-store').json(getBoothConfig());});
 /** Photos actually captured on disk, rather than the count a session was planned for. */
@@ -120,7 +122,7 @@ router.get('/stats',requireLocalAdmin,async(_req,res)=>{
     today:{sessions:today.sessions??0,photos:sinceToday.originals??0,completed:today.completed??0},
     total:{sessions:all.sessions??0,photos:since.originals??0,completed:all.completed??0,failed:all.failed??0,finals:since.finals??0},
     allTime:{sessions:counters?.sessions??lifetime.sessions??0,photos:counters?.originals??0,completed:counters?.completed??lifetime.completed??0,failed:counters?.failed??lifetime.failed??0,finals:counters?.finals??0},
-    downloads:Math.max(downloads.count,counters?.downloads??0),storage:{usedBytes:storage,capacityBytes:1024**4},uploadQueue:0,booth});
+    downloads:Math.max(downloads.count,counters?.downloads??0),storage:{usedBytes:storage,capacityBytes:(await storageCapacity()).capacityBytes},uploadQueue:0,booth});
 });
 // Resets the counters only. Sessions, photos and downloads are left untouched so
 // a reset can never destroy a guest's pictures.
@@ -130,8 +132,8 @@ router.get('/settings',requireLocalAdmin,(_req,res)=>{res.json(getBoothConfig())
 router.put('/settings',requireLocalAdmin,(req,res)=>{const parsed=settingsSchema.parse(req.body);const brandingInput=parsed.branding!==undefined?{...(brandingText(parsed.branding)?{brandText:brandingText(parsed.branding)}:{}),logoUrls:brandingLogoUrls(parsed.branding)}:undefined;const displayAdsInput=parsed.displayAds!==undefined?displayAdUrls(parsed.displayAds):undefined;const input={...parsed,...(parsed.branding!==undefined?{branding:brandingInput}:{}),...(displayAdsInput!==undefined?{displayAds:displayAdsInput}:{})},stamp=now(),replace=db.transaction(()=>{const put=db.prepare('INSERT INTO settings (key,value_json,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at');for(const [key,value] of Object.entries(input))put.run(key,JSON.stringify(value),stamp);const drop=db.prepare('DELETE FROM settings WHERE key=?');for(const key of obsoleteSettingKeys)drop.run(key);db.prepare('INSERT OR IGNORE INTO events (id,name,settings_json,created_at) VALUES (?,?,?,?)').run(input.event.id,input.event.name,JSON.stringify(input),stamp);db.prepare('UPDATE events SET name=?,settings_json=? WHERE id=?').run(input.event.name,JSON.stringify(input),input.event.id);});replace();logger.info('Settings updated',{eventId:input.event.id});res.json(input);});
 
 router.post('/booth/heartbeat',requireLocalBrowser,(req,res)=>{const input=z.object({cameraStatus:z.enum(['ready','loading','error','denied','disconnected','unknown']),boothStatus:z.enum(['ready','offline','session'])}).parse(req.body);db.prepare('UPDATE booth_status SET camera_status=?,booth_status=?,last_heartbeat_at=?,updated_at=? WHERE id=1').run(input.cameraStatus,input.boothStatus,now(),now());res.status(204).end();});
-router.get('/storage',requireLocalAdmin,async(_req,res)=>{const usedBytes=await storageBytes();res.json({driver:'filesystem',usedBytes,capacityBytes:1024**4,available:true,storage:{online:true,driver:'filesystem',path:config.storageRoot}});});
-router.get('/operator/health',requireLocalAdmin,async(_req,res)=>{const storageAvailable=true;res.setHeader('cache-control','no-store').json({status:'ok',service:'photo-booth',mode:'local',storageDriver:'filesystem',time:now(),storageAvailable,storage:{online:true,driver:'filesystem',path:config.storageRoot},remote:{online:false,configured:false,detail:'Local storage only'}});});
+router.get('/storage',requireLocalAdmin,async(_req,res)=>{const usedBytes=await storageBytes(),capacity=await storageCapacity();res.json({driver:'filesystem',usedBytes,...capacity,storage:{online:capacity.available,driver:'filesystem',path:config.storageRoot}});});
+router.get('/operator/health',requireLocalAdmin,async(_req,res)=>{const storageAvailable=(await storageCapacity()).available;res.setHeader('cache-control','no-store').json({status:storageAvailable?'ok':'degraded',service:'photo-booth',mode:'local',storageDriver:'filesystem',time:now(),storageAvailable,storage:{online:storageAvailable,driver:'filesystem',path:config.storageRoot},remote:{online:false,configured:false,detail:'Local storage only'}});});
 router.get('/staff/print-queue', requireLocalAdmin, (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const result = getPrintQueue(status);

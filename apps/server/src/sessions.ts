@@ -47,4 +47,4 @@ export function findPublicFile(token:string,fileId:string){return db.prepare('SE
 export function findSessionFile(sid:string,fileId:string){return db.prepare('SELECT f.*,s.event_id FROM files f JOIN sessions s ON s.id=f.session_id WHERE f.session_id=? AND f.id=?').get(sid,fileId) as StoredFile|undefined;}
 export function listFiles(sid:string){return db.prepare('SELECT f.*,s.event_id FROM files f JOIN sessions s ON s.id=f.session_id WHERE f.session_id=? ORDER BY f.file_index').all(sid) as StoredFile[];}
 export function setFinal(sid:string,fileId:string){db.prepare(`UPDATE sessions SET final_file_id=?,status='processing',updated_at=? WHERE id=?`).run(fileId,now(),sid);}
-export function markSessionCompleted(sid:string){db.prepare(`UPDATE sessions SET status='completed',completed_at=?,updated_at=? WHERE id=?`).run(now(),now(),sid);}
+export function markSessionCompleted(sid:string){db.prepare(`UPDATE sessions SET status='completed',completed_at=COALESCE(completed_at,?),updated_at=? WHERE id=? AND status!='completed'`).run(now(),now(),sid);}

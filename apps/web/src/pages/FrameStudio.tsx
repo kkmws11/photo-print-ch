@@ -49,6 +49,22 @@ const suggestedFrameName = (fileName: string): string => {
   return (cleaned || stem).slice(0, 60);
 };
 
+async function readArtwork(blob: Blob): Promise<ImageData> {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not read image');
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
+}
+
 export function FrameStudio({
   adminKey,
   framesEnabled,
@@ -156,14 +172,7 @@ export function FrameStudio({
         continue;
       }
       try {
-        const bitmap = await createImageBitmap(file);
-        const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('canvas ไม่ได้');
-        ctx.drawImage(bitmap, 0, 0);
-        const source = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const source = await readArtwork(file);
         const key = sampleDominantGreen(source);
         const { imageData: keyed, windows } = processArtwork(source, key, key ? 90 : 0);
         // Bake keyed PNG
@@ -177,7 +186,6 @@ export function FrameStudio({
         const name = suggestedFrameName(file.name);
         await api.adminCreateFrame(adminKey, { name, cells: windows, image: pngDataUrl });
         results.push({ name, ok: true });
-        bitmap.close();
       } catch (cause) {
         console.warn('bulk import failed for', file.name, cause);
         results.push({ name: file.name, ok: false });
@@ -200,14 +208,7 @@ export function FrameStudio({
     setError(null);
     setNote(null);
     try {
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('เบราว์เซอร์ไม่รองรับการอ่านรูป');
-      ctx.drawImage(bitmap, 0, 0);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const imageData = await readArtwork(file);
       const dominant = sampleDominantGreen(imageData);
       setKeyColor(dominant ?? [0, 255, 0]);
       setKeyEnabled(Boolean(dominant));
@@ -215,7 +216,6 @@ export function FrameStudio({
       setName(suggestedFrameName(file.name));
       setArtwork({ name: file.name, source: imageData, originalSource: imageData, alreadyKeyed: false, editingId: null });
       setCells(evenCells());
-      bitmap.close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'อ่านไฟล์นี้ไม่ได้');
     }
@@ -229,21 +229,13 @@ export function FrameStudio({
     try {
       const response = await fetch(frame.fileUrl, { cache: 'no-cache' });
       if (!response.ok) throw new Error('โหลดไฟล์กรอบไม่ได้');
-      const bitmap = await createImageBitmap(await response.blob());
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('เบราว์เซอร์ไม่รองรับการอ่านรูป');
-      ctx.drawImage(bitmap, 0, 0);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const imageData = await readArtwork(await response.blob());
       setArtwork({ name: frame.name, source: imageData, originalSource: imageData, alreadyKeyed: true, editingId: frame.id });
       setKeyEnabled(false);
       setName(frame.name);
       setCells(frame.cells.map(cell => ({ ...cell })));
       setProcessedSource(imageData);
       setDetectedCells(frame.cells.map(cell => ({ ...cell })));
-      bitmap.close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'เปิดกรอบนี้ไม่ได้');
     } finally {

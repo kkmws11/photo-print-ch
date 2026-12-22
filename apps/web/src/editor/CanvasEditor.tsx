@@ -133,7 +133,7 @@ export function CanvasEditor() {
       if (request === renderRequest.current) renderRequest.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.layout, store.photos, store.backgroundColor, store.frameOverlay, store.stickers, store.setError]);
+  }, [store.layout, store.photos, store.backgroundColor, store.frameOverlay, store.stickers, store.config?.framesEnabled, store.setError]);
 
   // Export & Final Generation
   const finish = async () => {

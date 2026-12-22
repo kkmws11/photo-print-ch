@@ -24,6 +24,7 @@ const envSchema = z.object({
   DATA_DIR: z.string().default('./data'),
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:3000'),
   LOCAL_ADMIN_KEY: z.string().min(16),
+  BOOTH_ALLOWED_HOSTS: z.string().default(''),
   TLS_CERT_PATH: z.string().optional(),
   TLS_KEY_PATH: z.string().optional(),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(30 * 1024 * 1024),

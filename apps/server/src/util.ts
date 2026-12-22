@@ -34,6 +34,12 @@ export const errorHandler = (error: unknown, req: Request, res: Response, next: 
     res.status(error.status).json({ error: { code: error.code, message: error.message, requestId } });
     return;
   }
+  const bodyError = error as { type?: string } | null;
+  if (bodyError?.type === 'entity.parse.failed' || bodyError?.type === 'entity.too.large') {
+    const tooLarge = bodyError.type === 'entity.too.large';
+    res.status(tooLarge ? 413 : 400).json({ error: { code: tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON', message: tooLarge ? 'The request body is too large.' : 'Invalid JSON request body.', requestId } });
+    return;
+  }
   if (error instanceof ZodError) {
     res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'The request contains invalid data.', requestId } });
     return;

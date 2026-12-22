@@ -157,7 +157,17 @@ describe('Print Queue System', () => {
     expect(toggleOn.status).toBe(200);
     expect(toggleOn.body.printEnabled).toBe(true);
 
-    // 5. Guest requests print now -> succeeds
+    // 5. A session without a printable photo cannot enter the queue.
+    const missingRes = await request(app).post(`/api/public/${session.publicToken}/print-request`);
+    expect(missingRes.status).toBe(409);
+    expect(missingRes.body.error.code).toBe('FINAL_MISSING');
+
+    // Upload a printable photo before completing the session.
+    db.prepare("UPDATE sessions SET status='created' WHERE id=?").run(session.id);
+    const upload = await request(app).post(`/api/session/${session.id}/files/final/0`).set('x-session-token', session.sessionToken).set('content-type','image/jpeg').send(Buffer.from([0xff,0xd8,0xff,0xe0,...new Array(64).fill(0x20)]));
+    expect(upload.status).toBe(201);
+    markSessionCompleted(session.id);
+    // 6. Guest requests print now -> succeeds
     const succeedRes = await request(app)
       .post(`/api/public/${session.publicToken}/print-request`)
       .send();

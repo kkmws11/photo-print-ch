@@ -130,6 +130,7 @@ export function PublicShare() {
   const [printEnabled, setPrintEnabled] = useState<boolean>(false);
   const timerRef = useRef<number | null>(null);
   const completedPollsRef = useRef<number>(0);
+  const pollingStopped = useRef(false);
 
   useEffect(() => {
     void api.getConfig().then(cfg => {
@@ -153,16 +154,18 @@ export function PublicShare() {
   }, []);
 
   const stopPolling = () => {
+    pollingStopped.current = true;
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
   };
 
-  const fetchSession = async () => {
+  const fetchSession = async (isCancelled = () => false) => {
     try {
       setError(null);
       const data = await api.getPublicSession(token);
+      if (isCancelled()) return;
       setSession(data);
       if (data.branding) setBranding(data.branding);
       setLoading(false);
@@ -175,7 +178,8 @@ export function PublicShare() {
 
       // Check print job status
       void api.getPrintStatus(token).then(pData => {
-        if (pData.printJob) setPrintJob(pData.printJob);
+        if (isCancelled()) return;
+        setPrintJob(pData.printJob ?? null);
         if (pData.printEnabled !== undefined) {
           setPrintEnabled(pData.printEnabled);
           if (!pData.printEnabled) {
@@ -195,6 +199,7 @@ export function PublicShare() {
         }
       }
     } catch (cause) {
+      if (isCancelled()) return;
       setLoading(false);
       setError(cause instanceof Error ? cause.message : 'ไม่สามารถโหลดภาพถ่ายได้ กรุณาลองใหม่อีกครั้ง');
       // A share link that no longer resolves will never resolve: the session was
@@ -208,6 +213,8 @@ export function PublicShare() {
 
   useEffect(() => {
     let cancelled = false;
+    pollingStopped.current = false;
+    completedPollsRef.current = 0;
     let attempts = 0;
     let delay = 2_500;
     // A QR code is often opened well before the booth is finished. Polling
@@ -216,21 +223,20 @@ export function PublicShare() {
     const MAX_ATTEMPTS = 60;
 
     const schedule = () => {
-      if (cancelled) return;
+      if (cancelled || pollingStopped.current) return;
       if (attempts >= MAX_ATTEMPTS) {
         setExpired(true);
         return;
       }
       timerRef.current = window.setTimeout(async () => {
-        await fetchSession();
+        await fetchSession(() => cancelled);
         attempts += 1;
         delay = Math.min(10_000, Math.round(delay * 1.4));
         schedule();
       }, delay);
     };
 
-    void fetchSession();
-    schedule();
+    void fetchSession(() => cancelled).then(schedule);
 
     return () => {
       cancelled = true;

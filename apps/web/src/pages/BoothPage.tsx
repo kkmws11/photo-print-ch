@@ -1,10 +1,11 @@
 import type { BoothState, CapturedPhoto, LayoutDefinition, SessionDto } from '@photo-booth/shared';
 import { brandingLogoUrls, brandingText } from '@photo-booth/shared';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import * as api from '../api';
 import { Toast } from '../components/Toast';
 import { useBoothStore } from '../booth/store';
+import { Btn } from '../booth/ui';
 import { CameraReady } from '../booth/CameraReady';
 import { Review } from '../booth/Review';
 import { CanvasEditor } from '../editor/CanvasEditor';
@@ -27,9 +28,15 @@ const displayScreenFor = (state: BoothState): DisplayScreen => {
 
 type ActiveSession = { session: SessionDto; layout: LayoutDefinition; photos?: CapturedPhoto[]; state?: BoothState; retakenIndices?: number[]; stickers?: PlacedSticker[] };
 
-const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto, layout: LayoutDefinition, photos: CapturedPhoto[], state: BoothState, retakenIndices?: number[], stickers?: PlacedSticker[]) => void) => {
+export const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto, layout: LayoutDefinition, photos: CapturedPhoto[], state: BoothState, retakenIndices?: number[], stickers?: PlacedSticker[]) => void, isCurrent = () => true) => {
   let session = value.session;
-  try { session = await api.getSession(session.id, session.sessionToken ?? session.publicToken); } catch {/* Keep the local snapshot if the API is temporarily unavailable. */ }
+  try {
+    session = await api.getSession(session.id, session.sessionToken ?? session.publicToken);
+  } catch (error) {
+    if (api.isSessionAccessError(error)) throw error;
+    // Keep the local snapshot if the API is temporarily unavailable.
+  }
+  if (!isCurrent()) return;
 
   let layout = (session.layout as LayoutDefinition | undefined) ?? value.layout;
   if (!layout || layout.photoCount !== session.photoCount) {
@@ -72,13 +79,15 @@ const restoreActive = async (value: ActiveSession, hydrate: (session: SessionDto
         ? 'REVIEW'
         : 'SHOOTING';
 
-  hydrate(session, layout, photos, state, value.retakenIndices ?? [], value.stickers);
+  if (isCurrent()) hydrate(session, layout, photos, state, value.retakenIndices ?? [], value.stickers);
 };
 
 export function BoothPage() {
   const state = useBoothStore(s => s.state), error = useBoothStore(s => s.error), setError = useBoothStore(s => s.setError), configure = useBoothStore(s => s.configure), hydrate = useBoothStore(s => s.hydrate);
   const reviewPhotos = useBoothStore(s => (s.state === 'REVIEW' || s.state === 'PHOTO_REVIEW') ? s.photos : EMPTY_PHOTOS);
   const session = useBoothStore(s => s.session);
+  const busy = useBoothStore(s => s.busy);
+  const [invalidSessionId, setInvalidSessionId] = useState<string | null>(null);
   useEffect(() => { restoreDisplayLink(); }, []);
   useEffect(() => { setDisplayScreen(displayScreenFor(state)); }, [state]);
   useEffect(() => { setReviewSlideshow(reviewPhotos.map(photo => photo.localUrl)); }, [reviewPhotos]);
@@ -91,26 +100,55 @@ export function BoothPage() {
   }, [state, session?.publicToken, session?.publicUrl, session?.files]);
   useEffect(() => {
     let active = true;
-    void api.getConfig().then(value => { if (active) configure(value); }).catch(cause => setError(cause.message));
+    let restoreVersion = 0;
+    void api.getConfig().then(value => { if (active) configure(value); }).catch(cause => { if (active) setError(cause.message); });
+
+    const restore = (value: ActiveSession) => {
+      if (!value?.session?.id || !value.layout) return;
+      const version = ++restoreVersion;
+      const initialSession = useBoothStore.getState().session;
+      const isCurrent = () => active && version === restoreVersion && useBoothStore.getState().session === initialSession && !useBoothStore.getState().busy;
+      void restoreActive(value, hydrate, isCurrent).catch(cause => {
+        if (!isCurrent()) return;
+        if (api.isSessionAccessError(cause)) {
+          // The saved session is no longer usable. Return to Start instead of
+          // repeatedly restoring credentials the server has already rejected.
+          if (!initialSession) {
+            useBoothStore.getState().reset();
+            setError('????????????????? ????????????????????????????????');
+          } else if (initialSession.id === value.session.id) {
+            setInvalidSessionId(initialSession.id);
+          }
+          return;
+        }
+        setError(cause instanceof Error ? cause.message : String(cause));
+      });
+    };
+
     try {
       const stored = localStorage.getItem('pb:active-session');
-      if (stored) {
-        const value = JSON.parse(stored) as ActiveSession;
-        void restoreActive(value, hydrate).catch(cause => setError(cause.message));
-      }
+      if (stored && !useBoothStore.getState().session) restore(JSON.parse(stored) as ActiveSession);
     } catch {
-      localStorage.removeItem('pb:active-session');
+      try { localStorage.removeItem('pb:active-session'); } catch { /* Storage unavailable. */ }
     }
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.data?.type !== 'photo-booth:session') return;
-      const value = event.data.payload as ActiveSession;
-      void restoreActive(value, hydrate).catch(cause => setError(cause.message));
+      restore(event.data.payload as ActiveSession);
+    };
+    const onAccessError = (event: Event) => {
+      const { id, token } = (event as CustomEvent<{ id: string; token: string | null }>).detail;
+      const current = useBoothStore.getState().session;
+      if (current?.id === id && (current.sessionToken ?? current.publicToken) === token) {
+        setInvalidSessionId(id);
+      }
     };
     window.addEventListener('message', onMessage);
+    window.addEventListener('photo-booth:session-access-error', onAccessError);
     api.heartbeat('unknown', 'offline');
     return () => {
       active = false;
       window.removeEventListener('message', onMessage);
+      window.removeEventListener('photo-booth:session-access-error', onAccessError);
       api.heartbeat('unknown', 'offline');
     };
   }, [configure, hydrate, setError]);
@@ -132,7 +170,27 @@ export function BoothPage() {
         : ['RESULT', 'DOWNLOAD'].includes(state) ? 'RESULT'
           : state;
 
-  return <div className="booth-root"><div className="booth-screen" key={screenKey}>{screen}</div><DisplayPairButton /><Toast message={error} onClose={() => setError(null)} /></div>;
+  return (
+    <div className="booth-root">
+      <div className="booth-screen" key={screenKey}>{screen}</div>
+      <DisplayPairButton />
+      <Toast message={error} onClose={() => setError(null)} />
+      {session && invalidSessionId === session.id && (
+        <div className="pb-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="invalid-session-title">
+          <div className="pb-dialog-card">
+            <h2 className="pb-dialog__title" id="invalid-session-title">?????????????????????????????</h2>
+            <p className="pb-dialog__desc">?????????????????????????????????????????????? ????????????????????????????????????????????????????????????</p>
+            <div className="pb-dialog__actions">
+              <Btn disabled={busy} onClick={() => {
+                useBoothStore.getState().reset();
+                setInvalidSessionId(null);
+              }}>????????????????</Btn>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function KioskHome() {

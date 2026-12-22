@@ -34,7 +34,7 @@ const readGifSlideshow=()=>readFlag(GIF_SLIDESHOW_KEY,true);
  */
 let saveTimer:ReturnType<typeof setTimeout>|undefined;
 let pendingState:ActiveSession|undefined;
-const flushActive=()=>{if(typeof window==='undefined'||!pendingState)return;localStorage.setItem(ACTIVE_SESSION_KEY,JSON.stringify(pendingState));pendingState=undefined;};
+const flushActive=()=>{if(typeof window==='undefined'||!pendingState)return;try{localStorage.setItem(ACTIVE_SESSION_KEY,JSON.stringify(pendingState));pendingState=undefined;}catch(error){console.warn('Unable to persist active session',error);}};
 const saveActive=(state:ActiveSession)=>{
   if(typeof window==='undefined')return;
   pendingState=state;
@@ -233,6 +233,6 @@ export const useBoothStore=create<BoothStore>((set,get)=>{
   selectPhoto:id=>set({selectedPhotoId:id}),
   setBusy:busy=>set({busy}),
   setError:error=>set({error}),
-  reset:()=>{if(typeof window!=='undefined'){clearTimeout(saveTimer);pendingState=undefined;localStorage.removeItem(ACTIVE_SESSION_KEY);}get().photos.forEach(revokePhoto);set({state:'IDLE',session:null,layout:null,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false,error:null,frameOverlay:null,stickers:[],selectedStickerId:null,stickerHistory:[]})}
+  reset:()=>{if(typeof window!=='undefined'){clearTimeout(saveTimer);pendingState=undefined;try{localStorage.removeItem(ACTIVE_SESSION_KEY);}catch(error){console.warn(error);}}const session=get().session;if(session)api.revokeSessionFiles(session.id);get().photos.forEach(revokePhoto);set({state:'IDLE',session:null,layout:null,photos:[],selectedPhotoId:null,selectedReviewPhotoId:null,retakeIndex:null,retakenIndices:[],busy:false,error:null,frameOverlay:null,stickers:[],selectedStickerId:null,stickerHistory:[]})}
   };
 });

@@ -61,7 +61,7 @@ router.get('/public/:token/file/:fileId', async (req, res, next) => {
 
     res.type(file.mime_type).set({
       'content-length': String(file.size),
-      'cache-control': 'private,max-age=3600',
+      'cache-control': 'no-store',
       'accept-ranges': 'bytes',
       'content-disposition': `${dispositionType}; filename=\"${downloadName}\"`
     });
@@ -69,21 +69,20 @@ router.get('/public/:token/file/:fileId', async (req, res, next) => {
     if (req.query.download === '1') {
       // `send` refuses any path with a dot-segment (e.g. DATA_DIR=".booth-data")
       // unless dotfiles are allowed, which 404'd every photo for such deployments.
-      res.download(filePath, downloadName, { dotfiles: 'allow' }, (err) => {
-        if (err && !res.headersSent) next(err);
+      res.download(filePath, downloadName, { dotfiles: 'allow', cacheControl: false }, (err) => {
+        if (err) next(err);
       });
     } else {
       res.sendFile(filePath, {
         acceptRanges: true,
-        cacheControl: true,
-        maxAge: 3600000,
+        cacheControl: false,
         dotfiles: 'allow',
         headers: {
           'Content-Type': file.mime_type,
           'Content-Disposition': `inline; filename=\"${downloadName}\"`
         }
       }, (err) => {
-        if (err && !res.headersSent) next(err);
+        if (err) next(err);
       });
     }
   } catch (error) {
@@ -110,9 +109,11 @@ router.get('/public/:token/download-all', async (req, res, next) => {
     for (const file of files) {
       const row = findSessionFile(sid, file.id);
       if (!row || !(await assetExists(row))) continue;
-      archive.append(await openAsset(row), { name: row.filename });
+      const stream = await openAsset(row);
+      stream.on('error', error => archive.destroy(error));
+      archive.append(stream, { name: row.filename });
     }
-    void archive.finalize();
+    await archive.finalize();
   } catch (error) {
     next(error);
   }
@@ -158,6 +159,7 @@ router.get('/public/:token/print-status', (req, res, next) => {
 router.get('/public/:token/print-status/stream', (req, res, next) => {
   try {
     const sid = findSession(req.params.token);
+    addPrintSseSubscriber(sid, res, req.ip ?? req.socket.remoteAddress);
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -168,18 +170,17 @@ router.get('/public/:token/print-status/stream', (req, res, next) => {
     const printJob = getPrintJobBySessionId(sid);
     res.write(`data: ${JSON.stringify(printJob)}\n\n`);
 
-    addPrintSseSubscriber(sid, res);
 
     // Keep-alive heartbeat every 20 seconds
     const interval = setInterval(() => {
       try {
-        res.write(': heartbeat\n\n');
+        if (!res.write(': heartbeat\n\n')) res.destroy();
       } catch {
         clearInterval(interval);
       }
     }, 20_000);
 
-    req.on('close', () => {
+    res.on('close', () => {
       clearInterval(interval);
     });
   } catch (error) {

@@ -8,7 +8,7 @@ type Bucket = { count: number; resetAt: number };
  * counter is enough - there is no shared store to coordinate with. Entries are
  * swept on every call so the map cannot grow without bound.
  *
- * `trust proxy` is enabled on the app, so `req.ip` already reflects
+ * When TRUST_PROXY=1, `req.ip` reflects
  * X-Forwarded-For when the booth sits behind a reverse proxy. Without that the
  * whole venue would share one bucket and block itself.
  */
